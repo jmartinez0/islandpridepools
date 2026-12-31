@@ -15,7 +15,7 @@ document.querySelector('main').addEventListener('click', event => {
     const button = event.target.closest('#results button[data-sort], #results button[data-page]');
     if (button) search(button.dataset);
 });
-filters.elements.q.addEventListener('input', event => {
+filters.elements.q?.addEventListener('input', event => {
     if (!event.target.value) return search();
     clearTimeout(timer);
     request?.abort();

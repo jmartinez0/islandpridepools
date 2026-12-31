@@ -34,11 +34,11 @@
                 <nav th:replace="~{directory :: pagination}"></nav>
             </section>
         </main>
-        <dialog th:fragment="editor" th:with="editing=${editId != null}, dialogId=${editing ? 'edit-customer' : 'new-customer'}"
+        <dialog th:fragment="editor" th:with="isInline=${inline == true}, editing=${!isInline and editId != null}, dialogId=${editing ? 'edit-customer' : 'new-customer'}"
                 th:id="${dialogId}" closedby="any" th:attr="aria-labelledby=|${dialogId}-title|">
             <h2 th:id="|${dialogId}-title|" th:text="${editing ? 'Edit customer' : 'New customer'}"></h2>
-            <form th:object="${form}" th:action="${editing} ? @{/customers/{id}(id=${editId})} : @{/customers}" method="post"
-                  th:data-warning="${warning}" th:data-draft="${draft != null}">
+            <form th:object="${form}" th:action="${isInline} ? @{/customers/inline} : (${editing} ? @{/customers/{id}(id=${editId})} : @{/customers})" method="post"
+                  th:data-inline="${isInline}" th:data-warning="${isInline ? null : warning}" th:data-draft="${!isInline and draft != null}">
                 <p>
                     <label>First name <input th:id="|${dialogId}-firstName|" th:field="*{firstName}" /></label>
                     <label>Last name <input th:id="|${dialogId}-lastName|" th:field="*{lastName}" /></label>
@@ -74,31 +74,35 @@
                 </footer>
             </form>
             <script>
-                const editor = document.currentScript.closest('dialog');
-                const form = editor.querySelector('form');
-                const { firstName, company, email, deliveryPreference } = form.elements;
+                (() => {
+                    const editor = document.currentScript.closest('dialog');
+                    const form = editor.querySelector('form');
+                    const { firstName, company, email, deliveryPreference } = form.elements;
 
-                function updateRequirements() {
-                    const needsName = !firstName.value.trim() && !company.value.trim();
-                    firstName.required = needsName;
-                    firstName.setCustomValidity(needsName ? 'Enter a first name or company name.' : '');
-                    email.required = deliveryPreference.value === 'EMAIL';
-                }
-
-                form.addEventListener('input', updateRequirements);
-                updateRequirements();
-                if (form.dataset.draft === 'true') {
-                    editor.showModal();
-                    const warning = form.dataset.warning;
-                    if (!warning) {
-                        form.reportValidity();
-                    } else if (window.confirm(warning)) {
-                        const save = form.querySelector('[type="submit"]');
-                        save.name = 'confirmation';
-                        save.value = warning;
-                        form.requestSubmit(save);
+                    function updateRequirements() {
+                        const needsName = !firstName.value.trim() && !company.value.trim();
+                        firstName.required = needsName;
+                        firstName.setCustomValidity(needsName ? 'Enter a first name or company name.' : '');
+                        email.required = deliveryPreference.value === 'EMAIL';
                     }
-                }
+
+                    form.addEventListener('input', updateRequirements);
+                    updateRequirements();
+                    if (form.dataset.inline === 'true') {
+                        form.addEventListener('submit', event => event.preventDefault());
+                    } else if (form.dataset.draft === 'true') {
+                        editor.showModal();
+                        const warning = form.dataset.warning;
+                        if (!warning) {
+                            form.reportValidity();
+                        } else if (window.confirm(warning)) {
+                            const save = form.querySelector('[type="submit"]');
+                            save.name = 'confirmation';
+                            save.value = warning;
+                            form.requestSubmit(save);
+                        }
+                    }
+                })();
             </script>
         </dialog>
         <script src="/directory.js"></script>

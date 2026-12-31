@@ -53,11 +53,17 @@ class ProductRepository {
 				""").param("name", name).param("id", id).query(Boolean.class).single();
 	}
 
-	boolean save(ProductForm product) {
-		String sql = product.id() == null ? """
+	private static final String INSERT = """
 				INSERT INTO products (name, description, price, taxable, active)
 				VALUES (:name, :description, :price, :taxable, :active)
-				""" : """
+				""";
+
+	int insert(ProductForm product) {
+		return jdbc.sql(INSERT + "RETURNING id").paramSource(product).query(Integer.class).single();
+	}
+
+	boolean save(ProductForm product) {
+		String sql = product.id() == null ? INSERT : """
 				UPDATE products SET name = :name, description = :description, price = :price,
 				    taxable = :taxable, active = :active, updated_at = current_timestamp
 				WHERE id = :id

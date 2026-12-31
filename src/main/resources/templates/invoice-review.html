@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<form th:fragment="review" id="invoice-review" hidden autocomplete="off">
+    <div class="review-columns">
+        <section>
+            <h2>Email your invoice</h2>
+            <label>From <input name="from" type="email" value="invoices@islandpridepools.com" required></label>
+            <label>To <input name="to" type="email" multiple required placeholder="Separate multiple emails with commas"></label>
+            <label>Cc <input name="cc" type="email" multiple placeholder="Separate multiple emails with commas"></label>
+            <label>Subject <input name="subject" value="Invoice {number} from Island Pride Pools Inc." required></label>
+            <label for="email-message">Email body</label>
+            <div class="email-body">
+                <textarea id="email-message" name="message" rows="4">Dear {customer},
+Thank you for choosing Island Pride Pools! Your invoice is ready.</textarea>
+                <div th:replace="~{invoice-review :: amounts}"></div>
+            </div>
+        </section>
+        <section>
+            <h2>PDF attachment preview</h2>
+            <article class="invoice-paper">
+                <strong>Island Pride Pools Inc.</strong>
+                <h3>Invoice <span id="preview-number"></span></h3>
+                <div class="preview-details">
+                    <p>Bill to<br><strong id="preview-name"></strong><br><span id="preview-address"></span></p>
+                    <p>Invoice date: <span id="preview-date"></span><br>Due date: <span id="preview-due"></span></p>
+                </div>
+                <div th:replace="~{invoice-review :: amounts}"></div>
+            </article>
+        </section>
+    </div>
+    <footer><button type="button" id="review-save">Save and close</button> <button type="submit" disabled>Send</button> <small>Email delivery is not available yet.</small></footer>
+</form>
+<div th:fragment="amounts" class="review-amounts">
+    <table>
+        <thead><tr><th>No.</th><th>Product or service</th><th>Description</th><th>Qty</th><th>Rate</th><th>Amount</th></tr></thead>
+        <tbody></tbody>
+    </table>
+    <div class="invoice-summary">
+        <dl>
+            <dt>Subtotal</dt><dd class="subtotal"></dd>
+            <dt>Sales tax</dt><dd class="sales-tax"></dd>
+            <dt>Total</dt><dd class="total"></dd>
+        </dl>
+    </div>
+</div>
+</html>

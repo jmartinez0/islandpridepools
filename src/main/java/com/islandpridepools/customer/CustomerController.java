@@ -1,48 +1,21 @@
 package com.islandpridepools.customer;
 
-import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
-
-record CustomerForm(String firstName, String lastName, String company, String address, String city,
-		String state, String zip, String phone, String email, String notes, String deliveryPreference,
-		Boolean taxable, Boolean active) {
-	CustomerForm {
-		phone = Phone.normalize(phone);
-		if (!"PAPER".equals(deliveryPreference)) deliveryPreference = "EMAIL";
-	}
-
-	public String getDisplayPhone() {
-		return Phone.display(phone);
-	}
-
-	public String getPhonePattern() {
-		return Phone.INPUT.pattern();
-	}
-
-	List<String> errors() {
-		var errors = new ArrayList<String>();
-		if (phone != null && !Phone.INPUT.matcher(phone).matches()) errors.add("Enter a 10-digit phone number.");
-		if (blank(firstName) && blank(company)) errors.add("Enter a first name or company name.");
-		if (deliveryPreference.equals("EMAIL") && blank(email)) errors.add("Enter an email address for email delivery.");
-		return errors;
-	}
-
-	private static boolean blank(String value) {
-		return value == null || value.isBlank();
-	}
-}
 
 @Controller
 class CustomerController {
@@ -68,8 +41,7 @@ class CustomerController {
 		model.addAttribute("sort", sort);
 		model.addAttribute("dir", descending ? "desc" : "asc");
 		model.addAttribute("result", customers.find(q.strip(), status, sort, descending, page));
-		model.addAttribute("form", model.asMap().getOrDefault("draft", new CustomerForm(null, null, null, null, null, "NY", null,
-				null, null, null, "EMAIL", true, true)));
+		model.addAttribute("form", model.asMap().getOrDefault("draft", CustomerForm.blank()));
 		return "customers";
 	}
 
@@ -86,7 +58,7 @@ class CustomerController {
 		return "customer";
 	}
 
-	@GetMapping("/{type:invoice|payment|estimate|statement}s/new")
+	@GetMapping("/{type:payment|estimate|statement}s/new")
 	String newTransaction(@PathVariable String type, @RequestParam("customer") int customerId, Model model) {
 		model.addAttribute("type", type);
 		model.addAttribute("customerId", customerId);
@@ -107,6 +79,18 @@ class CustomerController {
 	private static String join(String separator, String... parts) {
 		return Stream.of(parts).filter(part -> part != null && !part.isBlank())
 				.collect(Collectors.joining(separator));
+	}
+
+	@PostMapping("/customers/inline")
+	@ResponseBody
+	Map<String, Object> createInline(CustomerForm customer, BindingResult binding,
+			@RequestParam(required = false) String confirmation) {
+		if (binding.hasErrors()) return Map.of("error", "Invalid customer details.");
+		var errors = customer.errors();
+		if (!errors.isEmpty()) return Map.of("error", String.join(" ", errors));
+		String warning = duplicateWarning(null, customer);
+		if (warning != null && !warning.equals(confirmation)) return Map.of("warning", warning);
+		return Map.of("id", customers.insert(customer));
 	}
 
 	@PostMapping({"/customers", "/customers/{id}"})

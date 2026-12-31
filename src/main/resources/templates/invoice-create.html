@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en-US" xmlns:th="http://www.thymeleaf.org">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title th:text="${existing == null ? 'New invoice' : 'Invoice ' + number} + ' — Island Pride Pools'"></title>
+        <link rel="stylesheet" href="/style.css" />
+        <script defer src="/invoice-dates.js"></script>
+        <script blocking="render" defer src="/invoice-picker.js"></script>
+        <script blocking="render" defer src="/invoice.js"></script>
+    </head>
+    <body>
+        <aside th:replace="~{index :: sidebar}"></aside>
+        <main class="invoice-create">
+            <th:block th:if="${duplicate != null}">
+                <a th:replace="~{navigation :: back(@{/invoices/{id}(id=${duplicate})}, |Invoice ${duplicate}|)}"></a>
+            </th:block>
+            <th:block th:unless="${duplicate != null}">
+                <a th:replace="${initial == null or existing != null} ? ~{navigation :: back(@{/invoices}, 'Invoices')} : ~{navigation :: back(@{/customers/{id}(id=${initial.id})}, ${initial.name})}"></a>
+            </th:block>
+            <header>
+                <h1 th:text="${existing == null ? 'New invoice' : 'Invoice ' + number}" th:class="${existing?.voided == true ? 'voided' : null}"></h1>
+                <div id="invoice-actions" th:if="${existing != null}">
+                    <strong th:if="${existing.voided}">Void</strong>
+                    <form th:unless="${existing.voided}" id="void-invoice" method="post" th:action="@{/invoices/{id}/void(id=${number})}">
+                        <button type="submit" th:disabled="${existing.hasPayments}">Void invoice</button>
+                    </form>
+                    <form action="/invoices/new" method="get">
+                        <button name="duplicate" th:value="${number}">Duplicate invoice</button>
+                    </form>
+                </div>
+            </header>
+            <form id="invoice" th:data-duplicate="${duplicate}" th:class="${existing?.voided == true ? 'voided' : null}" th:action="${existing == null ? '/invoices' : '/invoices/' + number}" method="post" autocomplete="off"
+                  th:data-base-rate="${baseRate}" th:data-suffolk-rate="${suffolkRate}" th:data-rate-change="${rateChange}">
+                <section class="invoice-fields" aria-label="Invoice information">
+                    <div>
+                        <label for="invoice-customer">Customer</label><br />
+                        <input id="invoice-customer" type="search" placeholder="Search customers" required
+                               th:readonly="${existing != null and existing.customerLocked}"
+                               th:value="${initial?.name}" th:data-id="${initial?.id}" th:data-name="${initial?.name}"
+                               th:data-email="${initial?.email}" th:data-address="${initial?.location}"
+                               th:data-info="${initial?.info}" th:data-taxable="${initial?.taxable}" th:data-county="${existing == null ? initial?.county : existing.county}" />
+                        <div id="customer-info" th:text="${initial?.info}"></div>
+                    </div>
+                    <div>Invoice no.<br /><span id="invoice-number" th:title="${existing == null ? 'Assigned when saved' : null}" th:text="${number}"></span></div>
+                    <div><label for="invoiceDate">Invoice date</label><br /><input id="invoiceDate" type="text" class="invoice-date" placeholder="MM/DD/YYYY" size="10" name="invoiceDate" th:value="${#temporals.format(invoiceDate, 'MM/dd/yyyy')}" required /><span th:replace="~{invoice-create :: calendar('Invoice date', false)}"></span></div>
+                    <div><label for="dueDate">Due date</label><br /><input id="dueDate" type="text" class="invoice-date" placeholder="MM/DD/YYYY" size="10" name="dueDate" th:value="${#temporals.format(dueDate, 'MM/dd/yyyy')}" required /><span th:replace="~{invoice-create :: calendar('Due date', false)}"></span></div>
+                </section>
+                <h2>Product or service</h2>
+                <div class="line-scroll">
+                    <table id="invoice-lines">
+                        <thead>
+                            <tr>
+                                <th aria-label="Reorder"></th><th>No.</th><th>Service Date</th><th>Product/service</th>
+                                <th>Description</th><th>Qty</th><th>Rate</th><th>Amount</th><th>Tax Rate</th><th>Tax</th><th aria-label="Delete"></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <th:block th:each="line : ${items}">
+                                <tr th:replace="~{invoice-create :: line(${line})}"></tr>
+                            </th:block>
+                            <th:block th:if="${#lists.isEmpty(items)}">
+                                <tr th:replace="~{invoice-create :: line(null)}"></tr>
+                            </th:block>
+                        </tbody>
+                    </table>
+                </div>
+                <button type="button" id="add-line">Add line</button>
+                <section class="invoice-summary" aria-label="Invoice totals">
+                    <label>Internal notes<br /><textarea name="notes" rows="4" th:text="${existing?.notes}"></textarea></label>
+                    <dl>
+                        <dt>Subtotal</dt><dd id="subtotal">$0.00</dd>
+                        <dt>Sales tax</dt><dd id="sales-tax">$0.00</dd>
+                        <dt>Total</dt><dd id="total">$0.00</dd>
+                    </dl>
+                </section>
+                <footer>
+                    <span role="alert" id="invoice-error"></span>
+                    <button type="submit">Save and close</button>
+                    <button type="submit" id="review-invoice">Review and send</button>
+                </footer>
+            </form>
+            <form th:replace="~{invoice-review :: review}"></form>
+        </main>
+        <template>
+            <span th:fragment="calendar(label, locked)" class="date-picker">
+                <button type="button" th:aria-label="|Choose ${label}|" th:disabled="${locked}">
+                    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true">
+                        <rect x="1.5" y="2.5" width="13" height="12" rx="1" />
+                        <path d="M1.5 6h13M5 1v3M11 1v3" />
+                    </svg>
+                </button>
+                <input type="date" tabindex="-1" aria-hidden="true" th:disabled="${locked}" />
+            </span>
+        </template>
+        <template id="blank-line">
+            <tr th:fragment="line(item)" th:class="${item == null ? 'awaiting-product' : null}">
+                <td><button type="button" class="move" draggable="true" aria-label="Move line" title="Drag or use arrow keys to reorder">⠿</button></td>
+                <th scope="row">1</th>
+                <td><input type="text" class="invoice-date service-date" placeholder="MM/DD/YYYY" size="10" th:value="${#temporals.format(item?.serviceDate, 'MM/dd/yyyy')}" aria-label="Service date" th:disabled="${item == null}" /><span th:replace="~{invoice-create :: calendar('Service date', ${item == null})}"></span></td>
+                <td><input type="search" class="product" th:value="${item?.name}" th:data-id="${item == null ? null : (item.productId ?: 'custom')}" aria-label="Search products" placeholder="Search products" /></td>
+                <td><textarea class="description" th:text="${item?.description}" rows="1" aria-label="Description" th:disabled="${item == null}"></textarea></td>
+                <td><input class="quantity" th:value="${item?.quantity}" aria-label="Qty" inputmode="decimal" required th:disabled="${item == null}" /></td>
+                <td><input class="price" th:value="${item?.unitPrice}" aria-label="Rate" inputmode="decimal" required th:disabled="${item == null}" /></td>
+                <td><input class="amount" th:value="${item?.lineTotal}" aria-label="Amount" inputmode="decimal" required th:disabled="${item == null}" /></td>
+                <td class="rate"></td>
+                <td><input type="checkbox" class="tax" th:checked="${item?.taxable}" aria-label="Tax" th:disabled="${item == null}" /></td>
+                <td><button type="button" class="delete-line" aria-label="Delete line" hidden>×</button></td>
+            </tr>
+        </template>
+        <template id="products-options"><th:block th:replace="~{invoice-options :: products}"></th:block></template>
+        <div id="invoice-options" popover="manual" role="listbox" aria-label="Search results">
+            <div id="choice-add" role="option">+ Add new</div>
+            <div id="choices"><th:block th:replace="~{invoice-options :: customers}"></th:block></div>
+        </div>
+        <dialog th:replace="~{customers :: editor}"></dialog>
+        <dialog id="product-dialog" closedby="any" aria-labelledby="product-title">
+            <h2 id="product-title">New product</h2>
+            <form action="/products/inline" method="post" autocomplete="off">
+                <p><label>Name<br /><input name="name" required pattern=".*\S.*" /></label></p>
+                <p><label>Description<br /><textarea name="description"></textarea></label></p>
+                <p><label>Price<br /><input name="price" inputmode="decimal" required pattern="[0-9]{1,10}(\.[0-9]{0,2})?|\.[0-9]{1,2}" /></label></p>
+                <p><label><input type="checkbox" name="taxable" checked /> Taxable</label></p>
+                <fieldset>
+                    <legend>Save product</legend>
+                    <label><input type="radio" name="scope" value="invoice" checked /> Just for this invoice</label><br />
+                    <label><input type="radio" name="scope" value="catalog" /> Add permanently</label>
+                </fieldset>
+                <footer>
+                    <button type="button" commandfor="product-dialog" command="close">Cancel</button>
+                    <button type="submit">Add</button>
+                </footer>
+            </form>
+        </dialog>
+    </body>
+</html>

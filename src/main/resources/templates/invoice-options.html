@@ -1,0 +1,15 @@
+<th:block th:fragment="customers" xmlns:th="http://www.thymeleaf.org">
+    <div th:each="item : ${customers.rows}" role="option" th:data-id="${item.id}" th:data-name="${item.name}"
+         th:data-email="${item.email}" th:data-address="${item.location}"
+         th:data-info="${item.info}" th:data-county="${item.county}" th:data-taxable="${item.taxable}">
+        <span th:text="${item.name}"></span><br /><span th:text="${item.location}"></span>
+    </div>
+    <div th:if="${customers.next != null}" role="option" th:data-page="${customers.next}">Load more</div>
+</th:block>
+<th:block th:fragment="products" xmlns:th="http://www.thymeleaf.org">
+    <div th:each="item : ${products.rows}" role="option" th:data-id="${item.id}" th:data-name="${item.name}"
+         th:data-description="${item.description}" th:data-price="${item.price}" th:data-taxable="${item.taxable}">
+        <span th:text="${item.name}"></span> <span th:text="${item.description}"></span>
+    </div>
+    <div th:if="${products.next != null}" role="option" th:data-page="${products.next}">Load more</div>
+</th:block>

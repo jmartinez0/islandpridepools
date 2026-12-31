@@ -37,7 +37,13 @@ textarea {
     font-family: sans-serif;
 }
 
-#results tbody tr {
+#filters[action="/invoices"] {
+    display: flex;
+    align-items: end;
+    gap: 1rem;
+}
+
+#results tbody tr:has(a, button) {
     cursor: pointer;
 }
 
@@ -84,4 +90,141 @@ dialog {
 
 dialog footer {
     text-align: right;
+}
+
+.invoice-create {
+    flex: 1;
+    min-width: 0;
+}
+
+.invoice-fields, .invoice-summary {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+}
+
+#customer-info {
+    white-space: pre-line;
+    min-height: 5lh;
+}
+
+.line-scroll {
+    overflow-x: auto;
+}
+
+#invoice-lines {
+    table-layout: auto;
+}
+
+#invoice-lines .awaiting-product :is(input:not(.product), textarea),
+#invoice-lines tr:only-child .move {
+    visibility: hidden;
+}
+
+.date-picker {
+    display: inline-block;
+    position: relative;
+    vertical-align: middle;
+}
+
+.date-picker input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.date-picker svg { display: block; }
+#invoice-lines .awaiting-product .date-picker { visibility: hidden; }
+
+.invoice-date:not(:focus)::placeholder {
+    color: transparent;
+}
+
+#invoice-lines .quantity { width: 4rem; }
+#invoice-lines :is(.price, .amount) { width: 7rem; text-align: right; }
+#invoice-lines .description { field-sizing: content; width: 100%; box-sizing: border-box; }
+#invoice-lines .move { cursor: grab; }
+
+#invoice-options {
+    position-anchor: --invoice-picker;
+    position-area: bottom span-right;
+    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+    margin: 0;
+    width: min(28rem, 85vw);
+    max-height: min(24rem, 40vh);
+    overflow: auto;
+    overflow-wrap: anywhere;
+}
+
+#invoice-options [role="option"] {
+    cursor: pointer;
+    padding: 0.25rem;
+}
+
+#invoice-options :is([aria-selected="true"], [role="option"]:hover) {
+    background: Highlight;
+    color: HighlightText;
+}
+
+.invoice-summary {
+    justify-content: space-between;
+}
+
+.invoice-summary dl {
+    display: grid;
+    grid-template-columns: auto auto;
+}
+
+.invoice-summary dd, #invoice footer {
+    text-align: right;
+}
+
+.review-columns {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 32rem), 1fr));
+    gap: 1.5rem;
+}
+#invoice-review label {
+    display: grid;
+    grid-template-columns: 5rem minmax(0, 1fr);
+    margin-bottom: 0.6rem;
+}
+#invoice-review label[for="email-message"] { display: block; }
+#invoice-review :is(input, textarea) { font: inherit; }
+.email-body, .invoice-paper {
+    border: 1px solid #aaa;
+    padding: 1rem;
+    overflow-wrap: anywhere;
+}
+.email-body textarea {
+    box-sizing: border-box;
+    width: 100%;
+    border: none;
+    resize: vertical;
+}
+.invoice-paper { background: white; min-height: 32rem; }
+.preview-details { display: flex; justify-content: space-between; gap: 1rem; }
+.review-amounts { overflow-x: auto; font-size: 0.9rem; }
+.review-amounts table { table-layout: auto; text-align: left; }
+.review-amounts dl { margin-left: auto; }
+.review-amounts td { white-space: pre-wrap; vertical-align: top; }
+.review-amounts tr > :nth-child(n+4) { text-align: right; white-space: nowrap; }
+.review-amounts dl > :nth-last-child(-n+2) { font-weight: bold; }
+#invoice-review footer { text-align: right; margin-top: 1rem; }
+
+#invoice-actions:not([hidden]) {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.voided, .voided :is(td, a, input, textarea) {
+    text-decoration: line-through;
+}
+
+#invoice.voided :is(button, footer, .date-picker) {
+    display: none;
 }

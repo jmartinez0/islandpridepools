@@ -13,7 +13,7 @@
             th:with="sorted=${column == sort}, ascending=${dir == 'asc'}, nextDir=${sorted and ascending ? 'desc' : 'asc'}"
             th:attr="aria-sort=${sorted ? (ascending ? 'ascending' : 'descending') : null}">
             <button type="button" th:data-sort="${column}" th:data-dir="${nextDir}"
-                    th:text="${#strings.capitalize(column) + (sorted ? (ascending ? ' ↑' : ' ↓') : '')}"></button>
+                    th:text="${(column == 'id' ? 'No.' : #strings.capitalize(column)) + (sorted ? (ascending ? ' ↑' : ' ↓') : '')}"></button>
         </th>
     </tr>
 </thead>
