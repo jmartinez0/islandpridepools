@@ -9,7 +9,10 @@
     <body>
         <aside th:fragment="sidebar">
             <img src="/logo.svg" width="165" height="72" alt="Island Pride Pools" />
-            <nav><a href="/customers">Customers</a></nav>
+            <nav>
+                <a href="/customers">Customers</a>
+                <a href="/products">Products</a>
+            </nav>
             <th:block th:if="${toast != null}">
                 <div id="toast" popover="manual" role="status">
                     <span aria-hidden="true">✓</span> <span th:text="${toast}"></span>

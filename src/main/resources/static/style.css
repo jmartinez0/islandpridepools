@@ -4,6 +4,10 @@ body {
     font-family: sans-serif;
 }
 
+aside nav a {
+    display: block;
+}
+
 main > header {
     display: flex;
     align-items: center;
@@ -28,8 +32,24 @@ th button {
     cursor: pointer;
 }
 
+textarea {
+    resize: none;
+    font-family: sans-serif;
+}
+
 #results tbody tr {
     cursor: pointer;
+}
+
+#results td:first-child > :is(a, button) {
+    background: none;
+    border: none;
+    padding: 0;
+    color: inherit;
+    font: inherit;
+    text-align: inherit;
+    text-decoration: none;
+    cursor: inherit;
 }
 
 .customer-details {
@@ -56,6 +76,10 @@ th button {
 
 #toast {
     margin: 1rem auto auto;
+}
+
+dialog {
+    min-width: 20rem;
 }
 
 dialog footer {

@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Products and services — Island Pride Pools</title>
+        <link rel="stylesheet" href="/style.css" />
+    </head>
+    <body>
+        <aside th:replace="~{index :: sidebar}"></aside>
+        <main>
+            <header>
+                <h1>Products and services</h1>
+                <button commandfor="product-editor" command="show-modal">New product</button>
+            </header>
+            <form th:replace="~{directory :: filters(@{/products}, 'products')}"></form>
+            <section id="results" aria-label="Product results" th:data-sort="${sort}" th:data-dir="${dir}">
+                <div role="status"></div>
+                <table>
+                    <thead th:replace="~{directory :: columns}"></thead>
+                    <tbody>
+                        <tr th:each="product : ${result.rows}">
+                            <td>
+                                <button commandfor="product-editor" command="show-modal" th:text="${product.name}"
+                                        th:data-id="${product.id}" th:data-price="${product.price}"
+                                        th:data-taxable="${product.taxable}" th:data-active="${product.active}"></button>
+                            </td>
+                            <td class="description" th:text="${product.description}"></td>
+                            <td th:text="${'$' + #numbers.formatDecimal(product.price, 1, 'COMMA', 2, 'POINT')}"></td>
+                            <td th:text="${product.taxable ? 'Yes' : 'No'}"></td>
+                            <td th:text="${product.active ? 'Yes' : 'No'}"></td>
+                        </tr>
+                    </tbody>
+                </table>
+                <nav th:replace="~{directory :: pagination}"></nav>
+            </section>
+        </main>
+        <dialog id="product-editor" closedby="any" aria-labelledby="product-title">
+            <h2 id="product-title" th:text="${form.id == null ? 'New product' : 'Edit product'}"></h2>
+            <form action="/products" method="post" th:object="${form}" th:data-warning="${warning}">
+                <input type="hidden" th:field="*{id}" />
+                <div>
+                    <div><label for="name">Name</label></div>
+                    <input th:field="*{name}" required pattern=".*\S.*" />
+                </div>
+                <div>
+                    <div><label for="description">Description</label></div>
+                    <textarea th:field="*{description}"></textarea>
+                </div>
+                <div>
+                    <div><label for="price">Price</label></div>
+                    <input type="text" inputmode="decimal" th:field="*{price}" required
+                                               pattern="(?=.*[1-9])[0-9]{0,10}(?:\.[0-9]{0,2})?" title="Enter a price greater than zero" />
+                </div>
+                <p>
+                    <label><input type="checkbox" th:field="*{taxable}" /> Taxable</label>
+                    <label><input type="checkbox" th:field="*{active}" /> Active</label>
+                </p>
+                <footer>
+                    <button type="button" commandfor="product-editor" command="close">Cancel</button>
+                    <button type="submit">Save</button>
+                </footer>
+            </form>
+        </dialog>
+        <script src="/directory.js"></script>
+        <script>
+            const editor = document.querySelector('#product-editor');
+            const form = editor.querySelector('form');
+            const fields = form.elements;
+            const price = fields.price;
+            price.addEventListener('beforeinput', event => {
+                if (event.data == null) return;
+                const next = price.value.slice(0, price.selectionStart) + event.data + price.value.slice(price.selectionEnd);
+                if (!/^[0-9]{0,10}(?:\.[0-9]{0,2})?$/.test(next)) event.preventDefault();
+            });
+            document.querySelector('main').addEventListener('click', event => {
+                const button = event.target.closest('[commandfor="product-editor"]');
+                if (!button) return;
+                const product = button.dataset;
+                const row = button.closest('tr');
+                editor.querySelector('h2').textContent = row ? 'Edit product' : 'New product';
+                fields.id.value = product.id ?? '';
+                fields.name.value = row ? button.textContent : '';
+                fields.description.value = row ? row.querySelector('.description').textContent : '';
+                fields.price.value = product.price ?? '';
+                fields.taxable.checked = product.taxable !== 'false';
+                fields.active.checked = product.active !== 'false';
+            });
+            if (form.dataset.warning) {
+                editor.showModal();
+                if (window.confirm(form.dataset.warning)) {
+                    const save = form.querySelector('[type="submit"]');
+                    save.name = 'confirmation';
+                    save.value = fields.name.value;
+                    form.requestSubmit(save);
+                }
+            }
+        </script>
+    </body>
+</html>

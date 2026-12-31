@@ -1,0 +1,25 @@
+<form th:fragment="filters(url, label)" id="filters" th:action="${url}" method="get" autocomplete="off">
+    <input type="search" name="q" th:attr="aria-label=|Search ${label}|" th:placeholder="|Search ${label}|" th:value="${q}" />
+    <select name="status" aria-label="Status">
+        <option value="active" th:selected="${status == 'active'}">Active</option>
+        <option value="inactive" th:selected="${status == 'inactive'}">Inactive</option>
+        <option value="all" th:selected="${status == 'all'}">All</option>
+    </select>
+</form>
+
+<thead th:fragment="columns">
+    <tr>
+        <th th:each="column : ${columns}" scope="col"
+            th:with="sorted=${column == sort}, ascending=${dir == 'asc'}, nextDir=${sorted and ascending ? 'desc' : 'asc'}"
+            th:attr="aria-sort=${sorted ? (ascending ? 'ascending' : 'descending') : null}">
+            <button type="button" th:data-sort="${column}" th:data-dir="${nextDir}"
+                    th:text="${#strings.capitalize(column) + (sorted ? (ascending ? ' ↑' : ' ↓') : '')}"></button>
+        </th>
+    </tr>
+</thead>
+
+<nav th:fragment="pagination" aria-label="Pages" th:if="${result.pages > 1}">
+    <button type="button" th:if="${result.number > 1}" th:data-page="${result.number - 1}">Previous</button>
+    <span th:text="|Page ${result.number} of ${result.pages}|"></span>
+    <button type="button" th:if="${result.number < result.pages}" th:data-page="${result.number + 1}">Next</button>
+</nav>

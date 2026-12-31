@@ -13,27 +13,11 @@
                 <h1>Customers</h1>
                 <button commandfor="new-customer" command="show-modal">New customer</button>
             </header>
-            <form id="filters" action="/customers" method="get" autocomplete="off">
-                <input type="search" name="q" aria-label="Search customers" placeholder="Search customers" th:value="${q}" />
-                <select name="status" aria-label="Customer status">
-                    <option value="active" th:selected="${status == 'active'}">Active</option>
-                    <option value="inactive" th:selected="${status == 'inactive'}">Inactive</option>
-                    <option value="all" th:selected="${status == 'all'}">All</option>
-                </select>
-            </form>
+            <form th:replace="~{directory :: filters(@{/customers}, 'customers')}"></form>
             <section id="results" aria-label="Customer results" th:data-sort="${sort}" th:data-dir="${dir}">
                 <div role="status"></div>
                 <table>
-                    <thead>
-                        <tr>
-                            <th th:each="column : ${columns}" scope="col"
-                                th:with="sorted=${column == sort}, ascending=${dir == 'asc'}, nextDir=${sorted and ascending ? 'desc' : 'asc'}"
-                                th:attr="aria-sort=${sorted ? (ascending ? 'ascending' : 'descending') : null}">
-                                <button type="button" th:data-sort="${column}" th:data-dir="${nextDir}"
-                                        th:text="${#strings.capitalize(column) + (sorted ? (ascending ? ' ↑' : ' ↓') : '')}"></button>
-                            </th>
-                        </tr>
-                    </thead>
+                    <thead th:replace="~{directory :: columns}"></thead>
                     <tbody>
                         <tr th:each="customer : ${result.rows}">
                             <td>
@@ -47,11 +31,7 @@
                         </tr>
                     </tbody>
                 </table>
-                <nav aria-label="Customer pages" th:if="${result.pages > 1}">
-                    <button type="button" th:if="${result.number > 1}" th:data-page="${result.number - 1}">Previous</button>
-                    <span th:text="|Page ${result.number} of ${result.pages}|"></span>
-                    <button type="button" th:if="${result.number < result.pages}" th:data-page="${result.number + 1}">Next</button>
-                </nav>
+                <nav th:replace="~{directory :: pagination}"></nav>
             </section>
         </main>
         <dialog th:fragment="editor" th:with="editing=${editId != null}, dialogId=${editing ? 'edit-customer' : 'new-customer'}"
@@ -121,53 +101,6 @@
                 }
             </script>
         </dialog>
-        <script>
-            const filters = document.querySelector('#filters');
-            let timer;
-            let request;
-            filters.addEventListener('submit', event => {
-                event.preventDefault();
-                search();
-            });
-            filters.elements.status.addEventListener('change', () => search());
-            document.querySelector('main').addEventListener('click', event => {
-                const row = event.target.closest('#results tbody tr');
-                if (row && !event.target.closest('a') && window.getSelection().isCollapsed) {
-                    row.querySelector('a').click();
-                    return;
-                }
-                const button = event.target.closest('#results button');
-                if (button) search(button.dataset);
-            });
-            filters.elements.q.addEventListener('input', event => {
-                if (!event.target.value) return search();
-                clearTimeout(timer);
-                request?.abort();
-                timer = setTimeout(search, 300);
-            });
-
-            async function search(options = {}) {
-                clearTimeout(timer);
-                request?.abort();
-                const results = document.querySelector('#results');
-                request = new AbortController();
-                const { signal } = request;
-                const url = new URL(filters.action);
-                url.search = new URLSearchParams({
-                    ...Object.fromEntries(new FormData(filters)),
-                    ...results.dataset,
-                    ...options,
-                });
-                try {
-                    const response = await fetch(url, { signal });
-                    if (!response.ok) throw new Error(response.statusText);
-                    const page = new DOMParser().parseFromString(await response.text(), 'text/html');
-                    if (signal.aborted) return;
-                    results.replaceWith(page.querySelector('#results'));
-                } catch (error) {
-                    if (!signal.aborted) results.querySelector('[role="status"]').textContent = 'Could not load customers. Try again.';
-                }
-            }
-        </script>
+        <script src="/directory.js"></script>
     </body>
 </html>
