@@ -1,0 +1,63 @@
+body {
+    display: flex;
+    gap: 1rem;
+    font-family: sans-serif;
+}
+
+main > header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+table {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+}
+
+th,
+td {
+    border: 1px solid black;
+}
+
+th button {
+    width: 100%;
+    background: none;
+    border: none;
+    cursor: pointer;
+}
+
+#results tbody tr {
+    cursor: pointer;
+}
+
+.customer-details {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1rem;
+    overflow-wrap: anywhere;
+}
+
+.customer-details dd {
+    margin: 0;
+    white-space: pre-line;
+}
+
+#transactions {
+    position-area: bottom span-left;
+    margin: 0;
+    justify-self: end;
+}
+
+#transactions a {
+    display: block;
+}
+
+#toast {
+    margin: 1rem auto auto;
+}
+
+dialog footer {
+    text-align: right;
+}

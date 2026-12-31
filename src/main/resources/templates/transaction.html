@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title th:text="|New ${type} — ${name}|"></title>
+        <link rel="stylesheet" href="/style.css" />
+    </head>
+    <body>
+        <aside th:replace="~{index :: sidebar}"></aside>
+        <main>
+            <a th:replace="~{navigation :: back(@{/customers/{id}(id=${customerId})}, ${name})}"></a>
+            <h1 th:text="|New ${type}|"></h1>
+        </main>
+    </body>
+</html>

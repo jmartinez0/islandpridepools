@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Customers — Island Pride Pools</title>
+        <link rel="stylesheet" href="/style.css" />
+    </head>
+    <body>
+        <aside th:replace="~{index :: sidebar}"></aside>
+        <main>
+            <header>
+                <h1>Customers</h1>
+                <button commandfor="new-customer" command="show-modal">New customer</button>
+            </header>
+            <form id="filters" action="/customers" method="get" autocomplete="off">
+                <input type="search" name="q" aria-label="Search customers" placeholder="Search customers" th:value="${q}" />
+                <select name="status" aria-label="Customer status">
+                    <option value="active" th:selected="${status == 'active'}">Active</option>
+                    <option value="inactive" th:selected="${status == 'inactive'}">Inactive</option>
+                    <option value="all" th:selected="${status == 'all'}">All</option>
+                </select>
+            </form>
+            <section id="results" aria-label="Customer results" th:data-sort="${sort}" th:data-dir="${dir}">
+                <div role="status"></div>
+                <table>
+                    <thead>
+                        <tr>
+                            <th th:each="column : ${columns}" scope="col"
+                                th:with="sorted=${column == sort}, ascending=${dir == 'asc'}, nextDir=${sorted and ascending ? 'desc' : 'asc'}"
+                                th:attr="aria-sort=${sorted ? (ascending ? 'ascending' : 'descending') : null}">
+                                <button type="button" th:data-sort="${column}" th:data-dir="${nextDir}"
+                                        th:text="${#strings.capitalize(column) + (sorted ? (ascending ? ' ↑' : ' ↓') : '')}"></button>
+                            </th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr th:each="customer : ${result.rows}">
+                            <td>
+                                <a th:href="@{/customers/{id}(id=${customer.id})}"
+                                   th:text="${#strings.isEmpty(customer.name) ? 'Unnamed customer' : customer.name}"></a>
+                            </td>
+                            <td th:text="${customer.address}"></td>
+                            <td th:text="${customer.phone}"></td>
+                            <td th:text="${customer.email}"></td>
+                            <td th:text="${'$' + #numbers.formatDecimal(customer.balance, 1, 'COMMA', 2, 'POINT')}"></td>
+                        </tr>
+                    </tbody>
+                </table>
+                <nav aria-label="Customer pages" th:if="${result.pages > 1}">
+                    <button type="button" th:if="${result.number > 1}" th:data-page="${result.number - 1}">Previous</button>
+                    <span th:text="|Page ${result.number} of ${result.pages}|"></span>
+                    <button type="button" th:if="${result.number < result.pages}" th:data-page="${result.number + 1}">Next</button>
+                </nav>
+            </section>
+        </main>
+        <dialog th:fragment="editor" th:with="editing=${editId != null}, dialogId=${editing ? 'edit-customer' : 'new-customer'}"
+                th:id="${dialogId}" closedby="any" th:attr="aria-labelledby=|${dialogId}-title|">
+            <h2 th:id="|${dialogId}-title|" th:text="${editing ? 'Edit customer' : 'New customer'}"></h2>
+            <form th:object="${form}" th:action="${editing} ? @{/customers/{id}(id=${editId})} : @{/customers}" method="post"
+                  th:data-warning="${warning}" th:data-draft="${draft != null}">
+                <p>
+                    <label>First name <input th:id="|${dialogId}-firstName|" th:field="*{firstName}" /></label>
+                    <label>Last name <input th:id="|${dialogId}-lastName|" th:field="*{lastName}" /></label>
+                </p>
+                <p><label>Company <input th:id="|${dialogId}-company|" th:field="*{company}" /></label></p>
+                <p><label>Address <input th:id="|${dialogId}-address|" th:field="*{address}" /></label></p>
+                <p>
+                    <label>City <input th:id="|${dialogId}-city|" th:field="*{city}" /></label>
+                    <label>State <input th:id="|${dialogId}-state|" th:field="*{state}" size="2" /></label>
+                    <label>ZIP <input th:id="|${dialogId}-zip|" th:field="*{zip}" size="10" /></label>
+                </p>
+                <p>
+                    <label>Phone <input type="tel" name="phone" th:id="|${dialogId}-phone|" th:value="*{displayPhone}"
+                                                            th:pattern="*{phonePattern}" title="Use 5168593129, 516-859-3129, or (516) 859-3129" /></label>
+                    <label>Email <input type="email" th:id="|${dialogId}-email|" th:field="*{email}" th:required="*{deliveryPreference == 'EMAIL'}" /></label>
+                </p>
+                <p>
+                    <label>Delivery preference
+                        <select th:id="|${dialogId}-deliveryPreference|" th:field="*{deliveryPreference}">
+                            <option value="EMAIL">Email</option>
+                            <option value="PAPER">Paper</option>
+                        </select>
+                    </label>
+                </p>
+                <p><label>Notes <textarea th:id="|${dialogId}-notes|" th:field="*{notes}"></textarea></label></p>
+                <p>
+                    <label><input type="checkbox" th:id="|${dialogId}-taxable|" th:field="*{taxable}" /> Taxable</label>
+                    <label><input type="checkbox" th:id="|${dialogId}-active|" th:field="*{active}" /> Active</label>
+                </p>
+                <footer>
+                    <button type="button" th:attr="commandfor=${dialogId}" command="close">Cancel</button>
+                    <button type="submit">Save</button>
+                </footer>
+            </form>
+            <script>
+                const editor = document.currentScript.closest('dialog');
+                const form = editor.querySelector('form');
+                const { firstName, company, email, deliveryPreference } = form.elements;
+
+                function updateRequirements() {
+                    const needsName = !firstName.value.trim() && !company.value.trim();
+                    firstName.required = needsName;
+                    firstName.setCustomValidity(needsName ? 'Enter a first name or company name.' : '');
+                    email.required = deliveryPreference.value === 'EMAIL';
+                }
+
+                form.addEventListener('input', updateRequirements);
+                updateRequirements();
+                if (form.dataset.draft === 'true') {
+                    editor.showModal();
+                    const warning = form.dataset.warning;
+                    if (!warning) {
+                        form.reportValidity();
+                    } else if (window.confirm(warning)) {
+                        const save = form.querySelector('[type="submit"]');
+                        save.name = 'confirmation';
+                        save.value = warning;
+                        form.requestSubmit(save);
+                    }
+                }
+            </script>
+        </dialog>
+        <script>
+            const filters = document.querySelector('#filters');
+            let timer;
+            let request;
+            filters.addEventListener('submit', event => {
+                event.preventDefault();
+                search();
+            });
+            filters.elements.status.addEventListener('change', () => search());
+            document.querySelector('main').addEventListener('click', event => {
+                const row = event.target.closest('#results tbody tr');
+                if (row && !event.target.closest('a') && window.getSelection().isCollapsed) {
+                    row.querySelector('a').click();
+                    return;
+                }
+                const button = event.target.closest('#results button');
+                if (button) search(button.dataset);
+            });
+            filters.elements.q.addEventListener('input', event => {
+                if (!event.target.value) return search();
+                clearTimeout(timer);
+                request?.abort();
+                timer = setTimeout(search, 300);
+            });
+
+            async function search(options = {}) {
+                clearTimeout(timer);
+                request?.abort();
+                const results = document.querySelector('#results');
+                request = new AbortController();
+                const { signal } = request;
+                const url = new URL(filters.action);
+                url.search = new URLSearchParams({
+                    ...Object.fromEntries(new FormData(filters)),
+                    ...results.dataset,
+                    ...options,
+                });
+                try {
+                    const response = await fetch(url, { signal });
+                    if (!response.ok) throw new Error(response.statusText);
+                    const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+                    if (signal.aborted) return;
+                    results.replaceWith(page.querySelector('#results'));
+                } catch (error) {
+                    if (!signal.aborted) results.querySelector('[role="status"]').textContent = 'Could not load customers. Try again.';
+                }
+            }
+        </script>
+    </body>
+</html>

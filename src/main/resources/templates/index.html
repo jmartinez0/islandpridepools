@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Island Pride Pools</title>
+        <link rel="stylesheet" href="/style.css" />
+    </head>
+    <body>
+        <aside th:fragment="sidebar">
+            <img src="/logo.svg" width="165" height="72" alt="Island Pride Pools" />
+            <nav><a href="/customers">Customers</a></nav>
+            <th:block th:if="${toast != null}">
+                <div id="toast" popover="manual" role="status">
+                    <span aria-hidden="true">✓</span> <span th:text="${toast}"></span>
+                </div>
+                <script>
+                    const toast = document.querySelector('#toast');
+                    toast.showPopover();
+                    setTimeout(() => toast.hidePopover(), 4000);
+                </script>
+            </th:block>
+        </aside>
+        <main><h1>Island Pride Pools</h1></main>
+    </body>
+</html>

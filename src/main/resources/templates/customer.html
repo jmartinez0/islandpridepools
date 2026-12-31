@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title th:text="|${name} — Island Pride Pools|"></title>
+        <link rel="stylesheet" href="/style.css" />
+    </head>
+    <body>
+        <aside th:replace="~{index :: sidebar}"></aside>
+        <main>
+            <a th:replace="~{navigation :: back(@{/customers}, 'Customers')}"></a>
+            <header>
+                <h1 th:text="${name}"></h1>
+                <div>
+                    <button commandfor="edit-customer" command="show-modal">Edit</button>
+                    <button popovertarget="transactions">New transaction ▾</button>
+                    <div id="transactions" popover>
+                        <a th:href="@{/invoices/new(customer=${editId})}">Invoice</a>
+                        <a th:href="@{/payments/new(customer=${editId})}">Payment</a>
+                        <a th:href="@{/estimates/new(customer=${editId})}">Estimate</a>
+                        <a th:href="@{/statements/new(customer=${editId})}">Statement</a>
+                    </div>
+                </div>
+            </header>
+            <dl class="customer-details">
+                <div>
+                    <dt>Email</dt>
+                    <dd th:text="${saved.email}"></dd>
+                </div>
+                <div>
+                    <dt>Phone</dt>
+                    <dd th:text="${phone}"></dd>
+                </div>
+                <div>
+                    <dt>Company</dt>
+                    <dd th:text="${saved.company}"></dd>
+                </div>
+                <div>
+                    <dt>Open balance</dt>
+                    <dd>$0.00</dd>
+                </div>
+                <div>
+                    <dt>Address</dt>
+                    <dd th:text="${address}"></dd>
+                </div>
+                <div>
+                    <dt>Notes</dt>
+                    <dd th:text="${saved.notes}"></dd>
+                </div>
+                <div>
+                    <dt>Delivery</dt>
+                    <dd th:text="${#strings.capitalize(#strings.toLowerCase(saved.deliveryPreference))}"></dd>
+                </div>
+                <div>
+                    <dt>Overdue payment</dt>
+                    <dd>$0.00</dd>
+                </div>
+            </dl>
+            <h2 id="transaction-history">Transactions</h2>
+            <table aria-labelledby="transaction-history">
+                <thead>
+                    <tr>
+                        <th scope="col">Date</th>
+                        <th scope="col">Type</th>
+                        <th scope="col">No.</th>
+                        <th scope="col">Amount</th>
+                        <th scope="col">Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr><td colspan="5">No transactions yet.</td></tr>
+                </tbody>
+            </table>
+        </main>
+        <dialog th:replace="~{customers :: editor}"></dialog>
+    </body>
+</html>
