@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Statements — Island Pride Pools</title>
+        <link rel="stylesheet" href="/style.css" />
+    </head>
+    <body>
+        <aside th:replace="~{index :: sidebar}"></aside>
+        <main>
+            <header>
+                <h1>Statements</h1>
+                <a href="/statements/new">New statement</a>
+            </header>
+            <form id="filters" action="/statements" method="get" autocomplete="off">
+                <input type="search" name="q" aria-label="Search statements" placeholder="Search statements" th:value="${q}" />
+                <label>Type<br />
+                    <select name="type">
+                        <option value="all">All</option>
+                        <option th:each="item : ${types}" th:value="${item.name()}" th:selected="${type == item.name()}" th:text="${item.label}"></option>
+                    </select>
+                </label>
+                <th:block th:replace="~{directory :: dates}"></th:block>
+            </form>
+            <section id="results" aria-label="Statements" th:data-sort="${sort}" th:data-dir="${dir}">
+                <div role="status"></div>
+                <table>
+                    <thead th:replace="~{directory :: columns}"></thead>
+                    <tbody>
+                        <tr th:if="${result.rows.isEmpty()}"><td colspan="7">No matching statements.</td></tr>
+                        <tr th:each="row : ${result.rows}">
+                            <td><a th:href="@{/statements/{id}(id=${row.id})}" th:text="${row.id}"></a></td>
+                            <td th:text="${#temporals.format(row.statementDate, 'M/d/yy')}"></td>
+                            <td th:text="${row.customer}"></td>
+                            <td th:text="${row.startDate == null ? '' : #temporals.format(row.startDate, 'M/d/yy')}"></td>
+                            <td th:text="${#temporals.format(row.endDate, 'M/d/yy')}"></td>
+                            <td th:text="${row.statementType.label}"></td>
+                            <td th:text="${'$' + #numbers.formatDecimal(row.amountDue, 1, 'COMMA', 2, 'POINT')}"></td>
+                        </tr>
+                    </tbody>
+                </table>
+                <nav th:replace="~{directory :: pagination}"></nav>
+            </section>
+        </main>
+        <th:block th:replace="~{directory :: dateDialog}"></th:block>
+    </body>
+</html>

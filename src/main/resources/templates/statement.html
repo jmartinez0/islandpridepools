@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en-US" xmlns:th="http://www.thymeleaf.org" th:with="title=${id == null ? 'New statement' : 'Statement ' + number}">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title th:text="|${title} — Island Pride Pools|"></title>
+        <link rel="stylesheet" href="/style.css" />
+        <link rel="stylesheet" href="/statement.css" />
+        <link rel="stylesheet" href="/statement-paper.css" />
+        <script defer src="/invoice-dates.js"></script>
+        <script blocking="render" defer src="/invoice-picker.js"></script>
+        <script blocking="render" defer src="/statement.js"></script>
+    </head>
+    <body>
+        <aside th:replace="~{index :: sidebar}"></aside>
+        <main class="invoice-create statement-editor">
+            <a th:replace="~{navigation :: back(${backUrl}, ${backLabel})}"></a>
+            <header>
+                <h1 th:text="${title}"></h1>
+                <strong th:if="${locked}">Delivered</strong>
+                <form th:if="${id != null and !locked}" id="delete-statement" method="post" th:action="@{/statements/{id}/delete(id=${id})}">
+                    <button type="submit">Delete</button>
+                </form>
+            </header>
+            <form id="statement" method="post" autocomplete="off" novalidate th:data-id="${id}"
+                  th:action="${id == null ? '/statements' : '/statements/' + id}">
+                <fieldset th:disabled="${locked}" aria-label="Statement details">
+                    <label>Customer<br />
+                        <input id="customer" type="search" placeholder="Search customers" required th:value="${customerName}" th:data-id="${customerId}" />
+                    </label>
+                    <div class="statement-row">
+                        <div>Statement no.<br /><span id="statement-number" th:text="${number}" th:title="${id == null ? 'Assigned when saved' : null}"></span></div>
+                        <div><label for="statementDate">Statement date</label><br />
+                            <input id="statementDate" class="invoice-date" placeholder="MM/DD/YYYY" size="10" required th:value="${#temporals.format(statementDate, 'MM/dd/yyyy')}" /><span th:replace="~{invoice-create :: calendar('Statement date', ${locked})}"></span>
+                        </div>
+                    </div>
+                    <label>Statement type<br />
+                        <select id="type">
+                            <option value="BALANCE_FORWARD" th:selected="${type == null or type == 'BALANCE_FORWARD'}">Balance Forward</option>
+                            <option value="OPEN_ITEM" th:selected="${type == 'OPEN_ITEM'}">Open Item</option>
+                            <option value="TRANSACTION" th:selected="${type == 'TRANSACTION'}">Transaction Statement</option>
+                        </select>
+                    </label>
+                    <div class="statement-row">
+                        <div id="start-field" th:hidden="${type == 'OPEN_ITEM'}"><label for="startDate">Start date</label><br />
+                            <input id="startDate" class="invoice-date" placeholder="MM/DD/YYYY" size="10" required th:disabled="${type == 'OPEN_ITEM'}" th:value="${#temporals.format(startDate, 'MM/dd/yyyy')}" /><span th:replace="~{invoice-create :: calendar('Start date', ${locked or type == 'OPEN_ITEM'})}"></span>
+                        </div>
+                        <div><label for="endDate">End date</label><br />
+                            <input id="endDate" class="invoice-date" placeholder="MM/DD/YYYY" size="10" required th:value="${#temporals.format(endDate, 'MM/dd/yyyy')}" /><span th:replace="~{invoice-create :: calendar('End date', ${locked})}"></span>
+                        </div>
+                    </div>
+
+                    <label>Email to<br /><input id="email" type="email" th:value="${email}" /></label>
+                    <label>Subject<br /><input id="subject" /></label>
+                    <label>Body<br /><textarea id="body" rows="6"></textarea></label>
+                </fieldset>
+                <div id="preview"><th:block th:if="${snapshot != null}"><article th:replace="~{statement-paper :: paper}"></article></th:block></div>
+                <footer>
+                    <span role="alert" id="error"></span>
+                    <button type="button" id="print" th:disabled="${snapshot == null}">Print</button>
+                    <button th:unless="${locked}" type="submit">Save and close</button>
+                    <button th:unless="${locked}" type="submit" id="send">Save and send</button>
+                </footer>
+            </form>
+        </main>
+        <div id="invoice-options" popover="manual" role="listbox" aria-label="Search results">
+            <div id="choice-add" role="option" hidden>+ Add new</div>
+            <div id="choices"><th:block th:replace="~{invoice-options :: customers}"></th:block></div>
+        </div>
+    </body>
+</html>

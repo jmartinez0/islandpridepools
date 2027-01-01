@@ -5,8 +5,9 @@ filters.addEventListener('submit', event => {
     event.preventDefault();
     search();
 });
-filters.elements.status.addEventListener('change', () => search());
+filters.elements.status?.addEventListener('change', () => search());
 filters.elements.method?.addEventListener('change', () => search());
+filters.elements.type?.addEventListener('change', () => search());
 document.querySelector('main').addEventListener('click', event => {
     const row = event.target.closest('#results tbody tr');
     if (row && !event.target.closest('a, button') && window.getSelection().isCollapsed) {

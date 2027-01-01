@@ -61,8 +61,34 @@
                     <dd th:text="${'$' + #numbers.formatDecimal(account.overdue, 1, 'COMMA', 2, 'POINT')}"></dd>
                 </div>
             </dl>
-            <h2 id="transaction-history">Transactions</h2>
-            <table class="transactions" aria-labelledby="transaction-history">
+            <nav class="history-tabs" aria-label="Customer history">
+                <a id="transaction-history" th:href="@{/customers/{id}(id=${editId})}"
+                   th:attr="aria-current=${showStatements ? null : 'page'}">Transactions</a>
+                <a id="statement-history" th:href="@{/customers/{id}(id=${editId},tab='statements')}"
+                   th:attr="aria-current=${showStatements ? 'page' : null}">Statements</a>
+            </nav>
+            <table th:if="${showStatements}" class="transactions" aria-labelledby="statement-history">
+                <thead>
+                    <tr>
+                        <th scope="col">No.</th>
+                        <th scope="col">Statement date</th>
+                        <th scope="col">Start date</th>
+                        <th scope="col">End date</th>
+                        <th scope="col">Statement type</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr th:each="row : ${statements}">
+                        <td><a th:href="@{/statements/{id}(id=${row.id},customer=${editId})}" th:text="${row.id}"></a></td>
+                        <td th:text="${#temporals.format(row.statementDate, 'M/d/yy')}"></td>
+                        <td th:text="${row.startDate == null ? '' : #temporals.format(row.startDate, 'M/d/yy')}"></td>
+                        <td th:text="${#temporals.format(row.endDate, 'M/d/yy')}"></td>
+                        <td th:text="${row.statementType.label}"></td>
+                    </tr>
+                    <tr th:if="${statements.isEmpty()}"><td colspan="5">No statements yet.</td></tr>
+                </tbody>
+            </table>
+            <table th:unless="${showStatements}" class="transactions" aria-labelledby="transaction-history">
                 <thead>
                     <tr>
                         <th scope="col">Date</th>

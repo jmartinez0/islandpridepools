@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import com.islandpridepools.statement.StatementRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -21,9 +22,11 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 class CustomerController {
 	private static final List<String> COLUMNS = List.of("name", "address", "phone", "email", "balance", "overdue");
 	private final CustomerRepository customers;
+	private final StatementRepository statements;
 
-	CustomerController(CustomerRepository customers) {
+	CustomerController(CustomerRepository customers, StatementRepository statements) {
 		this.customers = customers;
+		this.statements = statements;
 	}
 
 	@GetMapping("/customers")
@@ -46,7 +49,7 @@ class CustomerController {
 	}
 
 	@GetMapping("/customers/{id}")
-	String detail(@PathVariable int id, Model model) {
+	String detail(@PathVariable int id, @RequestParam(defaultValue = "transactions") String tab, Model model) {
 		var customer = requireCustomer(id);
 		model.addAttribute("name", displayName(customer));
 		model.addAttribute("address", join(", ", customer.address(), customer.city(),
@@ -54,12 +57,15 @@ class CustomerController {
 		model.addAttribute("phone", customer.getDisplayPhone());
 		model.addAttribute("editId", id);
 		model.addAttribute("saved", customer);
-				model.addAttribute("account", customers.account(id));
+		model.addAttribute("account", customers.account(id));
+		boolean showStatements = tab.equals("statements");
+		model.addAttribute("showStatements", showStatements);
+		if (showStatements) model.addAttribute("statements", statements.forCustomer(id));
 		model.addAttribute("form", model.asMap().getOrDefault("draft", customer));
 		return "customer";
 	}
 
-	@GetMapping("/{type:estimate|statement}s/new")
+	@GetMapping("/{type:estimate}s/new")
 	String newTransaction(@PathVariable String type, @RequestParam("customer") int customerId, Model model) {
 		model.addAttribute("type", type);
 		model.addAttribute("customerId", customerId);

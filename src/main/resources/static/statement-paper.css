@@ -1,0 +1,161 @@
+main.statement-editor:has(#preview .statement-paper),
+#preview:has(.statement-paper) {
+    min-width: 0;
+}
+
+.statement-paper {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 8.5in;
+    margin: auto;
+    padding: 5%;
+    background: white;
+    color: #171717;
+    font: 14px/1.45 Arial, sans-serif;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+    container-type: inline-size;
+}
+
+.statement-heading,
+.statement-parties {
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 1rem;
+    margin-bottom: 2rem;
+    break-inside: avoid;
+}
+
+.statement-paper h1 {
+    margin: 0;
+    font-size: 2em;
+    font-weight: normal;
+}
+
+.statement-address {
+    white-space: pre-line;
+}
+
+.statement-paper dl {
+    display: grid;
+    grid-template-columns: auto minmax(7em, 1fr);
+    gap: .35em 1em;
+    margin: 0;
+    align-content: start;
+    break-inside: avoid;
+}
+
+.statement-paper dd {
+    margin: 0;
+    text-align: right;
+    font-weight: bold;
+}
+
+.statement-enclosed {
+    border-bottom: 1px solid;
+}
+
+.statement-paper table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: auto;
+    font: inherit;
+}
+
+.statement-paper th,
+.statement-paper td {
+    border: 0;
+    border-bottom: 1px solid #ccc;
+    padding: .5em .35em;
+    text-align: left;
+    vertical-align: top;
+}
+
+.statement-paper th {
+    border-block: 1px solid;
+}
+
+.statement-paper tr > :nth-child(n+3) {
+    text-align: right;
+}
+
+.statement-paper tr > :first-child {
+    white-space: nowrap;
+}
+
+.statement-paper .statement-totals {
+    width: fit-content;
+    margin: 1em 0 0 auto;
+}
+
+.statement-aging {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: .75em;
+    margin-top: 3em;
+    padding-top: .75em;
+    border-top: 1px solid;
+    font-size: .9em;
+    text-align: right;
+    break-inside: avoid;
+}
+
+.statement-aging strong {
+    display: block;
+}
+
+.statement-aging > :not(:last-child) strong {
+    font-weight: normal;
+}
+
+@container (max-width: 40rem) {
+    .statement-aging {
+        grid-template-columns: repeat(3, 1fr);
+    }
+
+    .statement-paper table {
+        font-size: .85em;
+    }
+}
+
+@media print {
+    /* Keep only the ancestor chain and the paper in normal page flow. */
+    body:has(#preview .statement-paper),
+    body:has(#preview .statement-paper) :has(.statement-paper) {
+        display: block !important;
+        visibility: hidden;
+        position: static !important;
+        overflow: visible !important;
+        width: auto !important;
+        height: auto !important;
+        max-height: none !important;
+        min-height: 0 !important;
+        max-width: none !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        border: none !important;
+    }
+
+    body:has(#preview .statement-paper) > aside,
+    body:has(#preview .statement-paper) :not(.statement-paper, .statement-paper *, :has(.statement-paper)) {
+        display: none !important;
+    }
+
+    #preview .statement-paper {
+        display: block;
+        visibility: visible;
+        container-type: normal;
+        max-width: none;
+        padding: 0;
+        font-size: 10pt;
+    }
+
+    .statement-paper thead {
+        display: table-header-group;
+    }
+
+    .statement-paper tr {
+        break-inside: avoid;
+    }
+}

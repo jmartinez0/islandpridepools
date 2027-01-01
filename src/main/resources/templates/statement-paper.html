@@ -1,0 +1,76 @@
+<th:block xmlns:th="http://www.thymeleaf.org" th:fragment="paper">
+    <article class="statement-paper"
+             th:with="s=${snapshot.header}, forward=${s.type == 'BALANCE_FORWARD'}, transactions=${s.type == 'TRANSACTION'},
+                      city=${#strings.trim(s.customerCity ?: '')}, state=${#strings.trim(s.customerState ?: '')}">
+        <div class="statement-heading">
+            <div>
+                <strong>ISLAND PRIDE POOLS INC.</strong><br>
+                101 Lawrence St<br>
+                Uniondale, NY 11553<br>
+                islandpridepool@gmail.com
+            </div>
+            <h1>Statement</h1>
+        </div>
+        <div class="statement-parties">
+            <div>
+                <strong>TO</strong>
+                <div th:text="${s.customerName}"></div>
+                <div th:if="${!#strings.isEmpty(s.customerCompany) and !#strings.equalsIgnoreCase(#strings.trim(s.customerName ?: ''), #strings.trim(s.customerCompany))}"
+                     th:text="${s.customerCompany}"></div>
+                <div class="statement-address" th:text="${s.customerAddress}"></div>
+                <span th:text="${city + (!city.isEmpty() and !state.isEmpty() ? ',' : '')}"></span>
+                <span th:text="${state}"></span>
+                <span th:text="${s.customerZip}"></span>
+            </div>
+            <dl>
+                <dt>Statement no.</dt><dd th:text="${number}"></dd>
+                <dt>Date</dt><dd th:text="${#temporals.format(snapshot.statementDate, 'MM/dd/yyyy')}"></dd>
+                <th:block th:unless="${transactions}">
+                    <dt>Total due</dt><dd th:text="${'$' + #numbers.formatDecimal(s.amountDue, 1, 'COMMA', 2, 'POINT')}"></dd>
+                    <dt>Enclosed</dt><dd class="statement-enclosed"></dd>
+                </th:block>
+            </dl>
+        </div>
+        <table aria-label="Statement activity">
+            <thead>
+                <tr>
+                    <th scope="col">Date</th>
+                    <th scope="col">Activity</th>
+                    <th scope="col">Amount</th>
+                    <th scope="col" th:text="${forward ? 'Balance' : (transactions ? 'Received' : 'Open amount')}"></th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr th:if="${forward}">
+                    <td th:text="${#temporals.format(s.startDate.minusDays(1), 'MM/dd/yyyy')}"></td>
+                    <td>Balance Forward</td>
+                    <td></td>
+                    <td th:text="${#numbers.formatDecimal(s.balanceForward, 1, 'COMMA', 2, 'POINT')}"></td>
+                </tr>
+                <tr th:each="line : ${snapshot.rows}"
+                    th:with="row=${line.item}, payment=${row.paymentId != null}, lastValue=${transactions ? row.amountReceived : line.balance}">
+                    <td th:text="${#temporals.format(row.transactionDate, 'MM/dd/yyyy')}"></td>
+                    <td>
+                        <span th:text="${payment ? 'Payment #' + row.paymentId : 'Invoice #' + row.invoiceId}"></span><span
+                            th:if="${s.type == 'OPEN_ITEM' and row.dueDate != null}"
+                            th:text="|: Due ${#temporals.format(row.dueDate, 'MM/dd/yyyy')}|"></span>
+                    </td>
+                    <td th:text="${#numbers.formatDecimal(row.amount, 1, 'COMMA', 2, 'POINT')}"></td>
+                    <td th:text="${#numbers.formatDecimal(lastValue, 1, 'COMMA', 2, 'POINT')}"></td>
+                </tr>
+            </tbody>
+        </table>
+        <dl th:if="${transactions}" class="statement-totals">
+            <dt>Total amount</dt><dd th:text="${'$' + #numbers.formatDecimal(snapshot.totalAmount, 1, 'COMMA', 2, 'POINT')}"></dd>
+            <dt>Total received</dt><dd th:text="${'$' + #numbers.formatDecimal(snapshot.totalReceived, 1, 'COMMA', 2, 'POINT')}"></dd>
+        </dl>
+        <div th:unless="${transactions}" class="statement-aging">
+            <div>Current<br>Due<strong th:text="${#numbers.formatDecimal(s.currentDue, 1, 'COMMA', 2, 'POINT')}"></strong></div>
+            <div>1-30 days<br>Past Due<strong th:text="${#numbers.formatDecimal(s.overdue1To30, 1, 'COMMA', 2, 'POINT')}"></strong></div>
+            <div>31-60 days<br>Past Due<strong th:text="${#numbers.formatDecimal(s.overdue31To60, 1, 'COMMA', 2, 'POINT')}"></strong></div>
+            <div>61-90 days<br>Past Due<strong th:text="${#numbers.formatDecimal(s.overdue61To90, 1, 'COMMA', 2, 'POINT')}"></strong></div>
+            <div>90+ days<br>Past Due<strong th:text="${#numbers.formatDecimal(s.overdue91Plus, 1, 'COMMA', 2, 'POINT')}"></strong></div>
+            <div>Amount<br>Due<strong th:text="${'$' + #numbers.formatDecimal(s.amountDue, 1, 'COMMA', 2, 'POINT')}"></strong></div>
+        </div>
+    </article>
+</th:block>
