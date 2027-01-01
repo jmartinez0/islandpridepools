@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Payments — Island Pride Pools</title>
+        <link rel="stylesheet" href="/style.css" />
+    </head>
+    <body>
+        <aside th:replace="~{index :: sidebar}"></aside>
+        <main>
+            <header>
+                <h1>Payments</h1>
+                <a href="/payments/new">Receive payment</a>
+            </header>
+            <form id="filters" action="/payments" method="get" autocomplete="off">
+                <input type="search" name="q" aria-label="Search payments" placeholder="Search payments" th:value="${q}" />
+                <label>Status<br />
+                    <select name="status">
+                        <option value="all">All</option>
+                        <option value="closed" th:selected="${status == 'closed'}">Closed</option>
+                        <option value="void" th:selected="${status == 'void'}">Void</option>
+                    </select>
+                </label>
+                <label>Method<br />
+                    <select name="method">
+                        <option value="all">All</option>
+                        <option th:each="type : ${ {'CARD', 'CASH', 'CHECK', 'ZELLE', 'OTHER'} }"
+                                th:value="${type}" th:selected="${method == type}" th:text="${#strings.capitalize(#strings.toLowerCase(type))}"></option>
+                    </select>
+                </label>
+                <th:block th:replace="~{directory :: dates}"></th:block>
+            </form>
+            <section id="results" aria-label="Payments" th:data-sort="${sort}" th:data-dir="${dir}">
+                <div role="status"></div>
+                <table>
+                    <thead th:replace="~{directory :: columns}"></thead>
+                    <tbody>
+                        <tr th:if="${result.rows.isEmpty()}"><td colspan="7">No matching payments.</td></tr>
+                        <tr th:each="payment : ${result.rows}" th:class="${payment.voided ? 'voided' : null}">
+                            <td><a th:href="@{/payments/{id}(id=${payment.id})}" th:text="${payment.id}"></a></td>
+                            <td th:text="${#temporals.format(payment.paymentDate, 'M/d/yy')}"></td>
+                            <td th:text="${payment.customerName}"></td>
+                            <td th:text="${'$' + #numbers.formatDecimal(payment.amount, 1, 'COMMA', 2, 'POINT')}"></td>
+                            <td th:text="${#strings.capitalize(#strings.toLowerCase(payment.method))}"></td>
+                            <td th:text="${payment.reference}"></td>
+                            <td th:text="${payment.voided ? 'Void' : 'Closed'}"></td>
+                        </tr>
+                    </tbody>
+                </table>
+                <nav th:replace="~{directory :: pagination}"></nav>
+            </section>
+        </main>
+        <th:block th:replace="~{directory :: dateDialog}"></th:block>
+    </body>
+</html>

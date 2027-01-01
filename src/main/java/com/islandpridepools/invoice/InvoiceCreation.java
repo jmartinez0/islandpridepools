@@ -27,7 +27,7 @@ class InvoiceCreation {
 		this.jdbc = jdbc;
 	}
 
-	record Draft(Integer customerId, LocalDate invoiceDate, LocalDate dueDate, String notes, List<Line> lines) {}
+	record Draft(Integer customerId, LocalDate invoiceDate, LocalDate dueDate, String notes, List<Line> lines, Boolean confirmed) {}
 	record Line(Integer productId, String name, String description, LocalDate serviceDate,
 			BigDecimal quantity, BigDecimal price, boolean taxable) {}
 
@@ -89,6 +89,19 @@ class InvoiceCreation {
 		}
 		BigDecimal tax = taxableSubtotal.multiply(rate).setScale(2, RoundingMode.HALF_UP);
 		if (subtotal.add(tax).compareTo(MAX_AMOUNT) > 0) throw invalid("Invoice total exceeds " + MAX_AMOUNT + ".");
+
+		if (existing != null && existing.applied().signum() > 0) {
+			BigDecimal total = subtotal.add(tax);
+			String message = "This invoice has $" + existing.applied() + " in applied payments. ";
+			if (total.compareTo(existing.applied()) < 0) {
+				throw invalid(message + "Adjust the payments before reducing the invoice total to $" + total + ".");
+			}
+			if (total.compareTo(existing.total()) != 0 && !Boolean.TRUE.equals(draft.confirmed())) {
+				throw new ResponseStatusException(HttpStatus.CONFLICT, message + "Changing the total from $" + existing.total()
+						+ " to $" + total + " will change the balance due from $" + existing.getBalance() + " to $"
+						+ total.subtract(existing.applied()) + ". Payments will not change. Continue?");
+			}
+		}
 
 		String sql = existing == null ? """
 				INSERT INTO invoices (customer_id, customer_name, customer_address, customer_city,

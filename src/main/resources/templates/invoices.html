@@ -24,25 +24,7 @@
                         <option value="partial" th:selected="${status == 'partial'}">Partially paid</option>
                     </select>
                 </label>
-                <label>Date<br />
-                    <select name="date">
-                        <option value="all">All</option>
-                        <option value="custom" th:selected="${date == 'custom'}">Custom</option>
-                        <option value="week" th:selected="${date == 'week'}">This week</option>
-                        <option value="month" th:selected="${date == 'month'}">This month</option>
-                        <option value="quarter" th:selected="${date == 'quarter'}">This quarter</option>
-                        <option value="last-quarter" th:selected="${date == 'last-quarter'}">Last quarter</option>
-                        <option value="30d" th:selected="${date == '30d'}">Last 30 days</option>
-                        <option value="3m" th:selected="${date == '3m'}">Last 3 months</option>
-                        <option value="6m" th:selected="${date == '6m'}">Last 6 months</option>
-                        <option value="12m" th:selected="${date == '12m'}">Last 12 months</option>
-                        <option th:each="year : ${#numbers.sequence(currentYear, 2016, -1)}" th:value="${year}"
-                                th:text="${year}" th:selected="${date == year.toString()}"></option>
-                    </select>
-                </label>
-                <input type="hidden" name="start" th:value="${start}" />
-                <input type="hidden" name="end" th:value="${end}" />
-                <button id="edit-range" type="button" commandfor="custom-dates" command="show-modal" hidden>Edit dates</button>
+                <th:block th:replace="~{directory :: dates}"></th:block>
             </form>
             <section id="results" aria-label="Invoices" th:data-sort="${sort}" th:data-dir="${dir}">
                 <div role="status"></div>
@@ -65,63 +47,6 @@
                 <nav th:replace="~{directory :: pagination}"></nav>
             </section>
         </main>
-        <dialog id="custom-dates" closedby="any" aria-labelledby="range-title">
-            <form method="dialog">
-                <h2 id="range-title">Custom date range</h2>
-                <p><label>Start date <input type="text" class="invoice-date" placeholder="MM/DD/YYYY" size="10" name="start" required /></label><span th:replace="~{invoice-create :: calendar('Start date', false)}"></span></p>
-                <p><label>End date <input type="text" class="invoice-date" placeholder="MM/DD/YYYY" size="10" name="end" required /></label><span th:replace="~{invoice-create :: calendar('End date', false)}"></span></p>
-                <footer>
-                    <button type="button" commandfor="custom-dates" command="close">Cancel</button>
-                    <button type="submit">Apply</button>
-                </footer>
-            </form>
-        </dialog>
-        <script src="/invoice-dates.js"></script>
-        <script src="/directory.js"></script>
-        <script>
-            const { date, start, end } = filters.elements;
-            const range = document.querySelector('#custom-dates');
-            const rangeForm = range.querySelector('form');
-            const editRange = document.querySelector('#edit-range');
-            let applied = date.value;
-
-            function displayRange() {
-                editRange.hidden = applied !== 'custom';
-                if (!editRange.hidden) {
-                    editRange.textContent = `${displayDate(start.value)} – ${displayDate(end.value)}`;
-                }
-            }
-            displayRange();
-            range.addEventListener('beforetoggle', event => {
-                if (event.newState !== 'open') return;
-                rangeForm.elements.start.value = displayDate(start.value);
-                rangeForm.elements.end.value = displayDate(end.value);
-                rangeForm.elements.start.setCustomValidity('');
-                rangeForm.elements.end.setCustomValidity('');
-            });
-            rangeForm.addEventListener('input', () => rangeForm.elements.end.setCustomValidity(''));
-            range.addEventListener('close', () => date.value = applied);
-            rangeForm.addEventListener('submit', event => {
-                if (!validDates(rangeForm)) return event.preventDefault();
-                const first = isoDate(rangeForm.elements.start);
-                const last = isoDate(rangeForm.elements.end);
-                if (last < first) {
-                    event.preventDefault();
-                    rangeForm.elements.end.setCustomValidity('End date must be on or after the start date.');
-                    return rangeForm.reportValidity();
-                }
-                start.value = first;
-                end.value = last;
-                applied = 'custom';
-                displayRange();
-                filters.requestSubmit();
-            });
-            date.addEventListener('change', () => {
-                if (date.value === 'custom') return range.showModal();
-                applied = date.value;
-                displayRange();
-                filters.requestSubmit();
-            });
-        </script>
+        <th:block th:replace="~{directory :: dateDialog}"></th:block>
     </body>
 </html>

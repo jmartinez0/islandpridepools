@@ -1,6 +1,10 @@
 package com.islandpridepools.customer;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -11,7 +15,7 @@ import org.springframework.stereotype.Repository;
 @Repository
 class CustomerRepository {
 	private static final int PAGE_SIZE = 100;
-
+	private static final ZoneId NEW_YORK = ZoneId.of("America/New_York");
 
 	private static final String MATCHING = """
 			FROM customers
@@ -27,7 +31,7 @@ class CustomerRepository {
 		this.jdbc = jdbc;
 	}
 
-	record Entry(int id, String name, String address, String phone, String email, BigDecimal balance) {
+	record Entry(int id, String name, String address, String phone, String email, BigDecimal balance, BigDecimal overdue) {
 		Entry {
 			phone = Phone.display(phone);
 		}
@@ -45,21 +49,76 @@ class CustomerRepository {
 			case "phone" -> "lower(phone)";
 			case "email" -> "lower(email)";
 			case "balance" -> "balance";
+			case "overdue" -> "overdue";
 			default -> "lower(name)";
 		};
 		String sql = """
-				SELECT id, name, address, phone, email, 0.00::numeric AS balance FROM (
+				SELECT directory.*, coalesce(b.balance, 0) AS balance, coalesce(b.overdue, 0) AS overdue FROM (
 				    SELECT id, coalesce(nullif(trim(concat_ws(' ', first_name, last_name)), ''), company) AS name,
 				           concat_ws(', ', nullif(address, ''), nullif(city, ''),
 				               nullif(trim(concat_ws(' ', state, zip)), '')) AS address, phone, email
 				    """ + MATCHING + """
 				) directory
+				LEFT JOIN (
+				    SELECT customer_id, sum(balance) AS balance,
+				           sum(balance) FILTER (WHERE due_date < :today) AS overdue
+				    FROM (SELECT customer_id, due_date, %s AS balance FROM invoices i WHERE voided_at IS NULL) open_items
+				    GROUP BY customer_id
+				) b ON b.customer_id = directory.id
 				ORDER BY %s %s NULLS LAST, lower(name), id
 				LIMIT :limit OFFSET :offset
-				""".formatted(column, descending ? "DESC" : "ASC");
-		var rows = jdbc.sql(sql).params(params).param("limit", PAGE_SIZE)
+				""".formatted(invoiceBalance(), column, descending ? "DESC" : "ASC");
+		var rows = jdbc.sql(sql).params(params).param("today", LocalDate.now(NEW_YORK)).param("limit", PAGE_SIZE)
 				.param("offset", (number - 1) * PAGE_SIZE).query(Entry.class).list();
 		return new Page(rows, number, pages, total);
+	}
+
+	private static String invoiceBalance() {
+		return """
+				greatest(0, i.total - (SELECT coalesce(sum(a.amount), 0)
+				    FROM payment_allocations a JOIN payments p ON p.id = a.payment_id
+				    WHERE a.invoice_id = i.id AND a.reversed_at IS NULL AND p.voided_at IS NULL))
+				""";
+	}
+
+	record Transaction(int id, String type, LocalDate transactionDate, LocalDate dueDate,
+			BigDecimal amount, BigDecimal balance, boolean voided) {
+		public boolean isPartial() {
+			return !voided && balance.signum() > 0 && balance.compareTo(amount) < 0;
+		}
+
+		public String status(LocalDate today) {
+			if (voided) return "Void";
+			if (type.equals("Payment")) return "Closed";
+			if (amount.signum() == 0) return "No balance due";
+			if (balance.signum() == 0) return "Paid";
+			long days = ChronoUnit.DAYS.between(today, dueDate);
+			if (days < -60) return "Overdue on " + dueDate.format(DateTimeFormatter.ofPattern("M/d/yy"));
+			return (days < 0 ? "Overdue " : "Due in ") + Math.abs(days) + (Math.abs(days) == 1 ? " day" : " days");
+		}
+	}
+
+	record Account(List<Transaction> rows, LocalDate today, BigDecimal balance, BigDecimal overdue) {}
+
+	Account account(int id) {
+		String sql = """
+				SELECT id, 'Invoice' AS type, invoice_date AS transaction_date, due_date, total AS amount,
+				       %s AS balance, voided_at IS NOT NULL AS voided
+				FROM invoices i WHERE customer_id = :id
+				UNION ALL
+				SELECT id, 'Payment', payment_date, NULL, amount, 0, voided_at IS NOT NULL
+				FROM payments WHERE customer_id = :id
+				""".formatted(invoiceBalance());
+		var rows = jdbc.sql(sql + " ORDER BY transaction_date DESC, id DESC, type")
+				.param("id", id).query(Transaction.class).list();
+		LocalDate today = LocalDate.now(NEW_YORK);
+		BigDecimal balance = BigDecimal.ZERO, overdue = BigDecimal.ZERO;
+		for (var row : rows) {
+			if (row.voided() || !row.type().equals("Invoice")) continue;
+			balance = balance.add(row.balance());
+			if (row.dueDate().isBefore(today)) overdue = overdue.add(row.balance());
+		}
+		return new Account(rows, today, balance, overdue);
 	}
 
 	Optional<CustomerForm> findById(int id) {

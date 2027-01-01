@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en-US" xmlns:th="http://www.thymeleaf.org" th:with="title=${payment == null ? 'Receive payment' : 'Payment ' + number}, locked=${payment?.voided == true}">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title th:text="|${title} — Island Pride Pools|"></title>
+        <link rel="stylesheet" href="/style.css" />
+        <link rel="stylesheet" href="/payment.css" />
+        <script defer src="/invoice-dates.js"></script>
+        <script blocking="render" defer src="/invoice-picker.js"></script>
+        <script blocking="render" defer src="/payment.js"></script>
+    </head>
+    <body>
+        <aside th:replace="~{index :: sidebar}"></aside>
+        <main class="invoice-create">
+            <a th:replace="~{navigation :: back(${backUrl}, ${backLabel})}"></a>
+            <header>
+                <h1 th:text="${title}" th:class="${locked ? 'voided' : null}"></h1>
+                <strong th:if="${locked}">Void</strong>
+                <form th:if="${payment != null and !locked}" id="void-payment" method="post" th:action="@{/payments/{id}/void(id=${payment.id})}">
+                    <button type="submit">Void payment</button>
+                </form>
+            </header>
+            <form id="payment" method="post" autocomplete="off" th:action="${payment == null ? '/payments' : '/payments/' + payment.id}"
+                  th:data-id="${payment?.id}" th:data-original="${payment?.customerId}" th:data-selected="${selectedInvoice}">
+                <fieldset th:disabled="${locked}">
+                    <section class="invoice-fields" aria-label="Payment information">
+                        <div>
+                            <label for="customer">Customer</label><br />
+                            <input id="customer" type="search" placeholder="Search customers" required th:value="${initial?.name}"
+                                   th:data-id="${initial?.id}" th:data-name="${initial?.name}" th:data-payment-info="${initial?.paymentInfo}" />
+                            <div id="customer-info" th:text="${initial?.paymentInfo}"></div>
+                            Open balance: <span id="balance"></span>
+                        </div>
+                        <div>Payment no.<br /><span th:text="${number}" th:title="${payment == null ? 'Assigned when saved' : null}"></span></div>
+                        <div><label for="paymentDate">Payment date</label><br /><input id="paymentDate" class="invoice-date" placeholder="MM/DD/YYYY" size="10" required th:value="${#temporals.format(paymentDate, 'MM/dd/yyyy')}" /><span th:replace="~{invoice-create :: calendar('Payment date', ${locked})}"></span></div>
+                        <label>Payment method<br />
+                            <select id="method" required>
+                                <option value="">Select method</option>
+                                <option th:each="choice : ${ {'CARD','CASH','CHECK','ZELLE','OTHER'} }" th:value="${choice}" th:text="${#strings.capitalize(#strings.toLowerCase(choice))}" th:selected="${payment != null and choice == payment.method.toString()}"></option>
+                            </select>
+                        </label>
+                        <label>Reference<br /><input id="reference" th:value="${payment?.reference}" /></label>
+                        <div>
+                                                    <label>Amount received<br /><input id="received" inputmode="decimal" required th:value="${payment?.amount}" aria-describedby="overpayment" /></label>
+                                                    <div id="overpayment" role="alert"></div>
+                                                </div>
+                    </section>
+                    <h2>Outstanding invoices</h2>
+                    <input id="search" type="search" placeholder="Search invoices" aria-label="Search invoices" />
+                    <div class="line-scroll">
+                        <table id="outstanding">
+                            <thead>
+                                <tr>
+                                    <th><input id="all" type="checkbox" aria-label="Select all visible invoices" /></th>
+                                    <th>Invoice</th><th>Due date</th><th>Original amount</th><th>Open balance</th><th>Payment</th>
+                                </tr>
+                            </thead>
+                            <tbody th:fragment="rows" th:data-balance="${account?.balance ?: 0}">
+                                <tr th:if="${account != null and account.rows.isEmpty()}">
+                                                                    <td colspan="6">This customer has no outstanding invoices.</td>
+                                                                </tr>
+                                                                <tr th:each="row : ${account?.rows}" th:data-id="${row.id}" th:data-open="${row.openBalance}">
+                                    <td><input type="checkbox" th:aria-label="|Select invoice ${row.id}|" th:checked="${row.applied > 0}" /></td>
+                                    <td><a th:href="@{/invoices/{id}(id=${row.id})}" th:text="|Invoice ${row.id}|"></a></td>
+                                    <td th:text="${#temporals.format(row.dueDate, 'MM/dd/yyyy')}"></td>
+                                    <td th:text="${'$' + #numbers.formatDecimal(row.total, 1, 'COMMA', 2, 'POINT')}"></td>
+                                    <td th:text="${'$' + #numbers.formatDecimal(row.openBalance, 1, 'COMMA', 2, 'POINT')}"></td>
+                                    <td><input inputmode="decimal" th:aria-label="|Payment for invoice ${row.id}|" th:value="${row.applied > 0 ? row.applied : null}" /></td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <section class="invoice-summary" aria-label="Payment totals">
+                        <label>Memo<br /><textarea id="memo" rows="4" th:text="${payment?.memo}"></textarea></label>
+                        <dl>
+                            <dt>Amount to apply</dt><dd id="apply"></dd>
+                            <dt>Balance remaining</dt><dd id="remaining"></dd>
+                        </dl>
+                    </section>
+                    <footer th:unless="${locked}">
+                        <span role="alert" id="error"></span>
+                        <button type="button" id="clear-payment">Clear</button>
+                                                <button type="submit">Save and close</button>
+                    </footer>
+                </fieldset>
+            </form>
+        </main>
+        <div id="invoice-options" popover="manual" role="listbox" aria-label="Search results">
+            <div id="choice-add" role="option" hidden>+ Add new</div>
+            <div id="choices"><th:block th:replace="~{invoice-options :: customers}"></th:block></div>
+        </div>
+    </body>
+</html>

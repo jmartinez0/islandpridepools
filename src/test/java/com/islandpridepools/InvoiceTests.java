@@ -116,15 +116,22 @@ class InvoiceTests {
 		mvc.perform(get(url)).andExpect(content().string(containsString("value=\"Second\"")))
 				.andExpect(content().string(containsString("data-id=\"custom\"")))
 				.andExpect(content().string(not(containsString("readonly"))));
-		jdbc.sql("CREATE TEMP TABLE payments(id int, voided_at timestamptz) ON COMMIT DROP").update();
-		jdbc.sql("CREATE TEMP TABLE payment_allocations(payment_id int, invoice_id int, amount numeric, reversed_at timestamptz) ON COMMIT DROP").update();
-		jdbc.sql("INSERT INTO payments VALUES (1, NULL)").update();
-		jdbc.sql("INSERT INTO payment_allocations VALUES (1, ?, 12.34, NULL)").param(id).update();
-		mvc.perform(get(url)).andExpect(content().string(containsString("readonly")));
+		int payment = jdbc.sql("INSERT INTO payments(customer_id, amount, method, payment_date) VALUES (?, 12.34, 'CASH', '2026-01-12') RETURNING id")
+				.param(second).query(Integer.class).single();
+		jdbc.sql("INSERT INTO payment_allocations(payment_id, invoice_id, amount) VALUES (?, ?, 12.34)").params(payment, id).update();
+		mvc.perform(get(url)).andExpect(content().string(containsString("readonly")))
+				.andExpect(content().string(containsString("href=\"/payments/" + payment + "\"")))
+				.andExpect(content().string(containsString("Payment on 01/12/2026")))
+				.andExpect(content().string(containsString("-$12.34")))
+				.andExpect(content().string(containsString("$37.66")));
+		mvc.perform(post(url).contentType(MediaType.APPLICATION_JSON).content(draft.formatted(second).replace(":25", ":5")))
+				.andExpect(status().isBadRequest());
+		mvc.perform(post(url).contentType(MediaType.APPLICATION_JSON).content(draft.formatted(second).replace(":25", ":20")))
+				.andExpect(status().isConflict()).andExpect(content().string(containsString("$27.66")));
 		mvc.perform(get("/invoices").param("date", "all").param("status", "partial"))
 				.andExpect(content().string(containsString("Partially paid, $37.66 due")));
 		mvc.perform(post(url + "/void")).andExpect(status().isConflict());
-		jdbc.sql("UPDATE payment_allocations SET reversed_at = now()").update();
+		mvc.perform(post("/payments/{id}/void", payment)).andExpect(status().is3xxRedirection());
 		mvc.perform(get("/invoices").param("date", "all").param("status", "partial"))
 				.andExpect(content().string(containsString("No matching invoices.")));
 		mvc.perform(get(url)).andExpect(content().string(not(containsString("readonly"))));

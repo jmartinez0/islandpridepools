@@ -5,6 +5,10 @@
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title th:text="|${name} — Island Pride Pools|"></title>
         <link rel="stylesheet" href="/style.css" />
+        <style>
+            .transactions tbody tr { position: relative; }
+            .transactions td a::after { content: ''; position: absolute; inset: 0; }
+        </style>
     </head>
     <body>
         <aside th:replace="~{index :: sidebar}"></aside>
@@ -38,7 +42,7 @@
                 </div>
                 <div>
                     <dt>Open balance</dt>
-                    <dd>$0.00</dd>
+                    <dd th:text="${'$' + #numbers.formatDecimal(account.balance, 1, 'COMMA', 2, 'POINT')}"></dd>
                 </div>
                 <div>
                     <dt>Address</dt>
@@ -54,11 +58,11 @@
                 </div>
                 <div>
                     <dt>Overdue payment</dt>
-                    <dd>$0.00</dd>
+                    <dd th:text="${'$' + #numbers.formatDecimal(account.overdue, 1, 'COMMA', 2, 'POINT')}"></dd>
                 </div>
             </dl>
             <h2 id="transaction-history">Transactions</h2>
-            <table aria-labelledby="transaction-history">
+            <table class="transactions" aria-labelledby="transaction-history">
                 <thead>
                     <tr>
                         <th scope="col">Date</th>
@@ -69,7 +73,18 @@
                     </tr>
                 </thead>
                 <tbody>
-                    <tr><td colspan="5">No transactions yet.</td></tr>
+                    <tr th:each="row : ${account.rows}" th:class="${row.voided ? 'voided' : null}">
+                        <td th:text="${#temporals.format(row.transactionDate, 'M/d/yy')}"></td>
+                        <td th:text="${row.type}"></td>
+                        <td><a th:href="${row.type == 'Invoice'} ? @{/invoices/{id}(id=${row.id},customer=${editId})} : @{/payments/{id}(id=${row.id},customer=${editId})}"
+                               th:text="${row.id}"></a></td>
+                        <td th:text="${'$' + #numbers.formatDecimal(row.amount, 1, 'COMMA', 2, 'POINT')}"></td>
+                        <td>
+                            <span th:text="${row.status(account.today)}"></span>
+                            <div th:if="${row.partial}" th:text="|Partially paid, $${#numbers.formatDecimal(row.balance, 1, 'COMMA', 2, 'POINT')} due|"></div>
+                        </td>
+                    </tr>
+                    <tr th:if="${account.rows.isEmpty()}"><td colspan="5">No transactions yet.</td></tr>
                 </tbody>
             </table>
         </main>

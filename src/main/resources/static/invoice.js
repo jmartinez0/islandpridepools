@@ -23,6 +23,12 @@ function markEdited() {
 if (invoice.dataset.duplicate) markEdited();
 invoice.addEventListener('input', markEdited);
 document.querySelector('#void-invoice')?.addEventListener('submit', event => {
+    const applied = Number(event.target.querySelector('button').dataset.applied);
+    if (applied > 0) {
+        event.preventDefault();
+        alert(`This invoice has ${money.format(applied)} in applied payments. Remove or void those payments before voiding this invoice.`);
+        return;
+    }
     if (!confirm('Void this invoice? This cannot be undone. Any unsaved changes will be lost.')) {
         event.preventDefault();
         return;
@@ -195,6 +201,11 @@ function calculate(edited) {
             : `${county} (${Number((rate * 100).toFixed(3))}%)`;
     }
     const salesTax = (taxable * BigInt(Math.round(rate * 100000)) + 50000n) / 100000n;
+    const due = document.querySelector('#balance-due');
+    if (due) {
+        const paid = BigInt(Math.round(Number(due.dataset.applied) * 100));
+        due.textContent = money.format(Number(subtotal + salesTax - paid) / 100);
+    }
     for (const [id, cents] of [['subtotal', subtotal], ['sales-tax', salesTax], ['total', subtotal + salesTax]]) {
         document.getElementById(id).textContent = money.format(Number(cents) / 100);
     }
@@ -283,6 +294,8 @@ function preview(rows) {
                 tr.insertCell().textContent = row.querySelector('.' + field).value;
             }
         }
+        const due = summary.querySelector('.balance-due');
+        if (due) due.textContent = document.querySelector('#balance-due').textContent;
         for (const id of ['subtotal', 'sales-tax', 'total']) {
             summary.querySelector('.' + id).textContent = document.getElementById(id).textContent;
         }
@@ -348,10 +361,20 @@ invoice.addEventListener('submit', async event => {
     save.disabled = true;
     error.textContent = '';
     try {
-        const response = await fetch(invoice.action, {
+        const submit = () => fetch(invoice.action, {
             method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(draft)
         });
-        const result = await response.json();
+        let response = await submit();
+        let result = await response.json();
+        if (result.warning) {
+            if (!confirm(result.warning)) {
+                save.disabled = false;
+                return;
+            }
+            draft.confirmed = true;
+            response = await submit();
+            result = await response.json();
+        }
         if (!response.ok || !result.id) {
             error.textContent = result.error ?? 'Check the invoice fields and try again.';
             save.disabled = false;

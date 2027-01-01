@@ -113,7 +113,7 @@ class InvoiceController {
 			RequestContextUtils.saveOutputFlashMap("/invoices", request, response);
 			return ResponseEntity.ok(Map.of("id", savedId));
 		} catch (ResponseStatusException ex) {
-			return ResponseEntity.status(ex.getStatusCode()).body(Map.of("error", ex.getReason()));
+			return ResponseEntity.status(ex.getStatusCode()).body(Map.of(ex.getStatusCode() == HttpStatus.CONFLICT ? "warning" : "error", ex.getReason()));
 		}
 	}
 
@@ -125,10 +125,13 @@ class InvoiceController {
 	}
 
 	@GetMapping("/invoices/{id:[0-9]+}")
-	String detail(@PathVariable int id, Model model) {
+	String detail(@PathVariable int id, @RequestParam(required = false) Integer customer, Model model) {
 		var detail = invoices.detail(id, false);
 		model.addAttribute("existing", detail);
-		model.addAttribute("initial", invoices.customer(id));
+		var initial = invoices.customer(id);
+		model.addAttribute("initial", initial);
+		model.addAttribute("fromCustomer", customer != null && customer == initial.id());
+		model.addAttribute("payments", invoices.payments(id));
 		model.addAttribute("number", id);
 		model.addAttribute("invoiceDate", detail.invoiceDate());
 		model.addAttribute("dueDate", detail.dueDate());

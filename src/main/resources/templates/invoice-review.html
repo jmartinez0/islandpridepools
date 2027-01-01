@@ -40,6 +40,13 @@ Thank you for choosing Island Pride Pools! Your invoice is ready.</textarea>
             <dt>Subtotal</dt><dd class="subtotal"></dd>
             <dt>Sales tax</dt><dd class="sales-tax"></dd>
             <dt>Total</dt><dd class="total"></dd>
+            <th:block th:each="paid : ${payments}">
+                <dt th:text="|Payment on ${#temporals.format(paid.paymentDate, 'MM/dd/yyyy')}|"></dt>
+                <dd th:text="${'-$' + #numbers.formatDecimal(paid.amount, 1, 'COMMA', 2, 'POINT')}"></dd>
+            </th:block>
+            <th:block th:if="${!#lists.isEmpty(payments)}">
+                <dt>Balance due</dt><dd class="balance-due"></dd>
+            </th:block>
         </dl>
     </div>
 </div>

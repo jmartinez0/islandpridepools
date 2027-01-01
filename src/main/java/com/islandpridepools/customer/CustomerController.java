@@ -19,7 +19,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 @Controller
 class CustomerController {
-	private static final List<String> COLUMNS = List.of("name", "address", "phone", "email", "balance");
+	private static final List<String> COLUMNS = List.of("name", "address", "phone", "email", "balance", "overdue");
 	private final CustomerRepository customers;
 
 	CustomerController(CustomerRepository customers) {
@@ -54,11 +54,12 @@ class CustomerController {
 		model.addAttribute("phone", customer.getDisplayPhone());
 		model.addAttribute("editId", id);
 		model.addAttribute("saved", customer);
+				model.addAttribute("account", customers.account(id));
 		model.addAttribute("form", model.asMap().getOrDefault("draft", customer));
 		return "customer";
 	}
 
-	@GetMapping("/{type:payment|estimate|statement}s/new")
+	@GetMapping("/{type:estimate|statement}s/new")
 	String newTransaction(@PathVariable String type, @RequestParam("customer") int customerId, Model model) {
 		model.addAttribute("type", type);
 		model.addAttribute("customerId", customerId);

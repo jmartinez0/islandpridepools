@@ -1,0 +1,16 @@
+#payment fieldset {
+    border: 0;
+    padding: 0;
+    margin: 0;
+    min-width: 0;
+}
+
+#outstanding {
+    table-layout: auto;
+    margin: 0.5rem 0 1rem;
+    white-space: nowrap;
+}
+
+#outstanding :is(th, td) { padding: 0.25rem; }
+#outstanding :is(th, td):nth-child(n+4), #payment footer { text-align: right; }
+#payment input[inputmode="decimal"] { width: 8rem; text-align: right; }

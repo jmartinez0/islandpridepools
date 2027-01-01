@@ -7,8 +7,8 @@ import java.time.temporal.TemporalAdjusters;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
-record InvoiceRange(LocalDate start, LocalDate end) {
-	static InvoiceRange resolve(String date, LocalDate today, LocalDate start, LocalDate end) {
+public record InvoiceRange(LocalDate start, LocalDate end) {
+	public static InvoiceRange resolve(String date, LocalDate today, LocalDate start, LocalDate end) {
 		LocalDate month = today.withDayOfMonth(1);
 		LocalDate quarter = month.minusMonths((month.getMonthValue() - 1) % 3);
 		return switch (date) {

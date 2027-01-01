@@ -16,14 +16,15 @@
                 <a th:replace="~{navigation :: back(@{/invoices/{id}(id=${duplicate})}, |Invoice ${duplicate}|)}"></a>
             </th:block>
             <th:block th:unless="${duplicate != null}">
-                <a th:replace="${initial == null or existing != null} ? ~{navigation :: back(@{/invoices}, 'Invoices')} : ~{navigation :: back(@{/customers/{id}(id=${initial.id})}, ${initial.name})}"></a>
+                <a th:replace="${initial == null or (existing != null and fromCustomer != true)} ? ~{navigation :: back(@{/invoices}, 'Invoices')} : ~{navigation :: back(@{/customers/{id}(id=${initial.id})}, ${initial.name})}"></a>
             </th:block>
             <header>
                 <h1 th:text="${existing == null ? 'New invoice' : 'Invoice ' + number}" th:class="${existing?.voided == true ? 'voided' : null}"></h1>
                 <div id="invoice-actions" th:if="${existing != null}">
                     <strong th:if="${existing.voided}">Void</strong>
+                    <a th:if="${!existing.voided and existing.balance > 0}" th:href="@{/payments/new(invoice=${number})}">Receive payment</a>
                     <form th:unless="${existing.voided}" id="void-invoice" method="post" th:action="@{/invoices/{id}/void(id=${number})}">
-                        <button type="submit" th:disabled="${existing.hasPayments}">Void invoice</button>
+                        <button type="submit" th:data-applied="${existing.applied}">Void invoice</button>
                     </form>
                     <form action="/invoices/new" method="get">
                         <button name="duplicate" th:value="${number}">Duplicate invoice</button>
@@ -72,6 +73,13 @@
                         <dt>Subtotal</dt><dd id="subtotal">$0.00</dd>
                         <dt>Sales tax</dt><dd id="sales-tax">$0.00</dd>
                         <dt>Total</dt><dd id="total">$0.00</dd>
+                        <th:block th:each="paid : ${payments}">
+                            <dt><a th:href="@{/payments/{id}(id=${paid.id})}" th:text="|Payment on ${#temporals.format(paid.paymentDate, 'MM/dd/yyyy')}|"></a></dt>
+                            <dd th:text="${'-$' + #numbers.formatDecimal(paid.amount, 1, 'COMMA', 2, 'POINT')}"></dd>
+                        </th:block>
+                        <th:block th:if="${!#lists.isEmpty(payments)}">
+                            <dt>Balance due</dt><dd id="balance-due" th:data-applied="${existing.applied}" th:text="${'$' + #numbers.formatDecimal(existing.balance, 1, 'COMMA', 2, 'POINT')}"></dd>
+                        </th:block>
                     </dl>
                 </section>
                 <footer>

@@ -175,11 +175,11 @@ var invoicePicker = (() => {
                 event.preventDefault();
                 if (owner !== picker) show();
                 if (input.hasAttribute('aria-busy')) return;
-                if (!active) highlight(add);
+                if (!active) highlight(onAdd ? add : choices.firstElementChild);
                 else if (event.key === 'ArrowDown') {
                     highlight((active === add ? choices.firstElementChild : active.nextElementSibling) ?? active);
                 } else {
-                    highlight(active.previousElementSibling ?? add);
+                    highlight(active.previousElementSibling ?? (onAdd ? add : active));
                 }
             } else if (event.key === 'Enter' && owner === picker) {
                 event.preventDefault();

@@ -10,6 +10,7 @@ import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 @Repository
@@ -32,7 +33,8 @@ class InvoiceRepository {
 
 		public String status(LocalDate today) {
 			if (voided) return "Void";
-			if (balance.signum() <= 0) return "";
+			if (total.signum() == 0) return "No balance due";
+			if (balance.signum() <= 0) return "Paid";
 			long days = ChronoUnit.DAYS.between(today, dueDate);
 			if (days < -60) return "Overdue on " + dueDate.format(DateTimeFormatter.ofPattern("M/d/yy"));
 
@@ -58,38 +60,48 @@ class InvoiceRepository {
 	}
 
 	record Detail(int id, LocalDate invoiceDate, LocalDate dueDate, String notes, String county, boolean delivered,
-			boolean hasPayments, boolean voided) {
+			BigDecimal total, BigDecimal applied, boolean voided) {
 		public boolean isCustomerLocked() {
-			return voided || delivered || hasPayments;
+			return voided || delivered || applied.signum() > 0;
+		}
+
+		public BigDecimal getBalance() {
+			return total.subtract(applied);
 		}
 	}
 
-	private String appliedAmount() {
-		// Payment tables arrive with the payments feature.
-		if (!jdbc.sql("SELECT to_regclass('payment_allocations') IS NOT NULL").query(Boolean.class).single()) {
-			return "0";
-		}
-		return """
-				(SELECT coalesce(sum(a.amount), 0) FROM payment_allocations a JOIN payments p ON p.id = a.payment_id
-				 WHERE a.invoice_id = i.id AND a.reversed_at IS NULL AND p.voided_at IS NULL)
-				""";
+	record AppliedPayment(int id, LocalDate paymentDate, BigDecimal amount) {}
+
+	List<AppliedPayment> payments(int id) {
+		return jdbc.sql("""
+				SELECT p.id, p.payment_date, a.amount FROM payment_allocations a JOIN payments p ON p.id = a.payment_id
+				WHERE a.invoice_id = ? AND a.reversed_at IS NULL AND p.voided_at IS NULL ORDER BY p.payment_date, p.id
+				""").param(id).query(AppliedPayment.class).list();
 	}
+
+	private static final String APPLIED = """
+			(SELECT coalesce(sum(a.amount), 0) FROM payment_allocations a JOIN payments p ON p.id = a.payment_id
+			 WHERE a.invoice_id = i.id AND a.reversed_at IS NULL AND p.voided_at IS NULL)
+			""";
 
 	Detail detail(int id, boolean lock) {
+		// Read allocations in a fresh statement after any concurrent payment has released the invoice lock.
+		if (lock) jdbc.sql("SELECT id FROM invoices WHERE id = ? FOR UPDATE").param(id).query(Integer.class).optional();
 		return jdbc.sql("""
 				SELECT id, invoice_date, due_date, notes, county, delivered_at IS NOT NULL AS delivered,
-				       %s > 0 AS has_payments, voided_at IS NOT NULL AS voided FROM invoices i WHERE id = :id
-				""".formatted(appliedAmount()) + (lock ? " FOR UPDATE" : ""))
-				.param("id", id).query(Detail.class).optional()
+				       total, %s AS applied, voided_at IS NOT NULL AS voided FROM invoices i WHERE id = :id
+				""".formatted(APPLIED)).param("id", id).query(Detail.class).optional()
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Invoice not found."));
 	}
 
-	void voidInvoice(int id) {
-		int changed = jdbc.sql("""
-				UPDATE invoices i SET voided_at = current_timestamp, updated_at = current_timestamp
-				WHERE id = :id AND voided_at IS NULL AND %s = 0
-				""".formatted(appliedAmount())).param("id", id).update();
-		if (changed == 0) throw new ResponseStatusException(HttpStatus.CONFLICT, "Invoice cannot be voided.");
+	@Transactional
+	public void voidInvoice(int id) {
+		var invoice = detail(id, true);
+		if (invoice.voided() || invoice.applied().signum() > 0) {
+			throw new ResponseStatusException(HttpStatus.CONFLICT, "Invoice cannot be voided.");
+		}
+		jdbc.sql("UPDATE invoices SET voided_at = current_timestamp, updated_at = current_timestamp WHERE id = ?")
+				.param(id).update();
 	}
 
 	InvoiceOptions.Customer customer(int id) {
@@ -104,7 +116,7 @@ class InvoiceRepository {
 	Page find(InvoiceRange range, LocalDate today, String status, String query, String sort, boolean descending, int page) {
 		var params = new HashMap<String, Object>();
 		params.put("today", today);
-		String source = SUMMARY.formatted(appliedAmount());
+		String source = SUMMARY.formatted(APPLIED);
 		if (!query.isBlank()) {
 			source += """
 					 AND (strpos(i.id::text, :q) > 0

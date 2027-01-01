@@ -28,6 +28,7 @@
                             <td th:text="${customer.phone}"></td>
                             <td th:text="${customer.email}"></td>
                             <td th:text="${'$' + #numbers.formatDecimal(customer.balance, 1, 'COMMA', 2, 'POINT')}"></td>
+                            <td th:text="${'$' + #numbers.formatDecimal(customer.overdue, 1, 'COMMA', 2, 'POINT')}"></td>
                         </tr>
                     </tbody>
                 </table>
