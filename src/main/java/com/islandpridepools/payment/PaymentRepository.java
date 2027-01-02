@@ -21,7 +21,7 @@ class PaymentRepository {
 
 	record Entry(int id, LocalDate paymentDate, String customerName, BigDecimal amount, String method, String reference, boolean voided) {}
 	record Page(List<Entry> rows, int number, int pages) {}
-	record Payment(int id, int customerId, BigDecimal amount, String method, LocalDate paymentDate, String reference, String memo, boolean voided) {}
+	record Payment(int id, int customerId, BigDecimal amount, String method, LocalDate paymentDate, String reference, String memo, boolean voided, String updatedAt) {}
 	record Invoice(int id, LocalDate dueDate, BigDecimal total, BigDecimal openBalance, BigDecimal applied) {}
 	record Account(BigDecimal balance, List<Invoice> rows) {}
 
@@ -76,7 +76,8 @@ class PaymentRepository {
 
 	Payment detail(int id) {
 		return jdbc.sql("""
-				SELECT id, customer_id, amount, method, payment_date, reference, memo, voided_at IS NOT NULL AS voided
+				SELECT id, customer_id, amount, method, payment_date, reference, memo, voided_at IS NOT NULL AS voided,
+				       extract(epoch FROM updated_at)::text AS updated_at
 				FROM payments WHERE id = :id
 				""").param("id", id).query(Payment.class).optional()
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment not found."));

@@ -27,11 +27,11 @@ public class PaymentService {
 	}
 
 	public record Draft(Integer customerId, BigDecimal amount, String method, LocalDate paymentDate,
-			String reference, String memo, List<Allocation> allocations, boolean confirmed) {}
+			String reference, String memo, List<Allocation> allocations, boolean confirmed, String updatedAt) {}
 
 	public record Allocation(Integer invoiceId, BigDecimal amount) {}
 
-	private record Payment(int customerId, BigDecimal amount, String method, LocalDate paymentDate, String reference) {}
+	private record Payment(int customerId, BigDecimal amount, String method, LocalDate paymentDate, String reference, String updatedAt) {}
 	private record Invoice(int customerId, BigDecimal total, boolean voided) {}
 
 	@Transactional
@@ -41,7 +41,7 @@ public class PaymentService {
 		}
 		String method = draft.method().strip().toUpperCase(Locale.ROOT);
 		if (!METHODS.contains(method)) throw invalid("Invalid payment method.");
-		Payment next = new Payment(draft.customerId(), money(draft.amount()), method, draft.paymentDate(), clean(draft.reference()));
+		Payment next = new Payment(draft.customerId(), money(draft.amount()), method, draft.paymentDate(), clean(draft.reference()), draft.updatedAt());
 		Map<Integer, BigDecimal> requested = new HashMap<>();
 		if (draft.allocations() == null) throw invalid("An allocation list is required.");
 		for (Allocation allocation : draft.allocations()) {
@@ -52,7 +52,7 @@ public class PaymentService {
 		}
 		if (sum(requested).compareTo(next.amount()) != 0) throw invalid("Allocate exactly the amount received. Credits are not supported.");
 
-		Payment previous = id == null ? null : lockPayment(id);
+		Payment previous = id == null ? null : lockPayment(id, draft.updatedAt());
 		Map<Integer, BigDecimal> current = id == null ? Map.of() : active(id);
 		// Serialize duplicate checks even when two new payments have no invoices in common.
 		jdbc.sql("SELECT id FROM customers WHERE id = ? FOR NO KEY UPDATE").param(next.customerId())
@@ -70,7 +70,8 @@ public class PaymentService {
 		} else {
 			jdbc.sql("""
 					UPDATE payments SET customer_id = ?, amount = ?, method = ?, payment_date = ?,
-					    reference = ?, memo = ?, updated_at = current_timestamp WHERE id = ?
+					    reference = ?, memo = ?, updated_at = greatest(clock_timestamp(), updated_at + interval '1 microsecond')
+					WHERE id = ?
 					""").params(next.customerId(), next.amount(), method, next.paymentDate(), next.reference(), memo, id).update();
 		}
 		reconcile(id, current, requested);
@@ -78,8 +79,8 @@ public class PaymentService {
 	}
 
 	@Transactional
-	public void voidPayment(int id) {
-		Payment payment = lockPayment(id);
+	public void voidPayment(int id, String updatedAt) {
+		Payment payment = lockPayment(id, updatedAt);
 		Map<Integer, BigDecimal> current = active(id);
 		lockInvoices(current, Map.of(), payment.customerId());
 		reconcile(id, current, Map.of());
@@ -87,11 +88,16 @@ public class PaymentService {
 				.param(id).update();
 	}
 
-	private Payment lockPayment(int id) {
-		return jdbc.sql("""
-				SELECT customer_id, amount, method, payment_date, reference FROM payments
+	private Payment lockPayment(int id, String updatedAt) {
+		Payment current = jdbc.sql("""
+				SELECT customer_id, amount, method, payment_date, reference, extract(epoch FROM updated_at)::text AS updated_at
+				FROM payments
 				WHERE id = ? AND voided_at IS NULL FOR UPDATE
 				""").param(id).query(Payment.class).optional().orElseThrow(() -> invalid("Payment not found or already voided."));
+		if (!current.updatedAt().equals(updatedAt)) {
+			throw new ResponseStatusException(HttpStatus.PRECONDITION_FAILED, "Payment changed. Reload before continuing.");
+		}
+		return current;
 	}
 
 	private Map<Integer, BigDecimal> active(int id) {

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Estimates — Island Pride Pools</title>
+        <link rel="stylesheet" href="/style.css" />
+    </head>
+    <body>
+        <aside th:replace="~{index :: sidebar}"></aside>
+        <main>
+            <header>
+                <h1>Estimates</h1>
+                <a href="/estimates/new">New estimate</a>
+            </header>
+            <form id="filters" action="/estimates" method="get" autocomplete="off">
+                <input type="search" name="q" aria-label="Search estimates" placeholder="Search estimates" th:value="${q}" />
+                <label>Status<br />
+                    <select name="status">
+                        <option th:each="value : ${statuses}" th:value="${value}" th:selected="${status == value}"
+                                th:text="${#strings.capitalize(value)}"></option>
+                    </select>
+                </label>
+                <th:block th:replace="~{directory :: dates}"></th:block>
+            </form>
+            <section id="results" aria-label="Estimates" th:data-sort="${sort}" th:data-dir="${dir}">
+                <div role="status"></div>
+                <table>
+                    <thead th:replace="~{directory :: columns}"></thead>
+                    <tbody>
+                        <tr th:if="${result.rows.isEmpty()}"><td colspan="6">No matching estimates.</td></tr>
+                        <tr th:each="estimate : ${result.rows}">
+                            <td><a th:href="@{/estimates/{id}(id=${estimate.id})}" th:text="${estimate.id}"></a></td>
+                            <td th:text="${#temporals.format(estimate.estimateDate, 'M/d/yy')}"></td>
+                            <td th:text="${estimate.customerName}"></td>
+                            <td th:text="${#temporals.format(estimate.expirationDate, 'M/d/yy')}"></td>
+                            <td th:text="${'$' + #numbers.formatDecimal(estimate.total, 1, 'COMMA', 2, 'POINT')}"></td>
+                            <td th:text="${estimate.status}"></td>
+                        </tr>
+                    </tbody>
+                </table>
+                <nav th:replace="~{directory :: pagination}"></nav>
+            </section>
+        </main>
+        <th:block th:replace="~{directory :: dateDialog}"></th:block>
+    </body>
+</html>

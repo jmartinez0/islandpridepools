@@ -65,13 +65,6 @@ class CustomerController {
 		return "customer";
 	}
 
-	@GetMapping("/{type:estimate}s/new")
-	String newTransaction(@PathVariable String type, @RequestParam("customer") int customerId, Model model) {
-		model.addAttribute("type", type);
-		model.addAttribute("customerId", customerId);
-		model.addAttribute("name", displayName(requireCustomer(customerId)));
-		return "transaction";
-	}
 
 	private CustomerForm requireCustomer(int id) {
 		return customers.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));

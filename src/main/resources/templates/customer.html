@@ -102,7 +102,7 @@
                     <tr th:each="row : ${account.rows}" th:class="${row.voided ? 'voided' : null}">
                         <td th:text="${#temporals.format(row.transactionDate, 'M/d/yy')}"></td>
                         <td th:text="${row.type}"></td>
-                        <td><a th:href="${row.type == 'Invoice'} ? @{/invoices/{id}(id=${row.id},customer=${editId})} : @{/payments/{id}(id=${row.id},customer=${editId})}"
+                        <td><a th:href="@{/{type}/{id}(type=${#strings.toLowerCase(row.type) + 's'},id=${row.id},customer=${editId})}"
                                th:text="${row.id}"></a></td>
                         <td th:text="${'$' + #numbers.formatDecimal(row.amount, 1, 'COMMA', 2, 'POINT')}"></td>
                         <td>

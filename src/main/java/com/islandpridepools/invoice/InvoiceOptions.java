@@ -58,7 +58,7 @@ public class InvoiceOptions {
 	record Product(int id, String name, String description, BigDecimal price, boolean taxable) {}
 	public record Options(List<?> rows, Integer next) {}
 
-	Optional<Customer> customer(int id) {
+	public Optional<Customer> customer(int id) {
 		return jdbc.sql(CUSTOMERS + " AND active AND id = :id").param("id", id).query(Customer.class).optional();
 	}
 
@@ -77,7 +77,7 @@ public class InvoiceOptions {
 		return options(rows, page, SIZE);
 	}
 
-	Options products(String query, int page, Integer id) {
+	public Options products(String query, int page, Integer id) {
 		if (id != null) return new Options(jdbc.sql(PRODUCTS + "AND id = :id").param("id", id).query(Product.class).list(), null);
 		int limit = page == 1 ? 2 * SIZE : SIZE;
 		long offset = page == 1 ? 0 : (long) page * SIZE;

@@ -3,15 +3,14 @@
 <form th:fragment="review" id="invoice-review" hidden autocomplete="off">
     <div class="review-columns">
         <section>
-            <h2>Email your invoice</h2>
+            <h2 th:text="${quote ? 'Email your estimate' : 'Email your invoice'}"></h2>
             <label>From <input name="from" type="email" value="invoices@islandpridepools.com" required></label>
             <label>To <input name="to" type="email" multiple required placeholder="Separate multiple emails with commas"></label>
             <label>Cc <input name="cc" type="email" multiple placeholder="Separate multiple emails with commas"></label>
-            <label>Subject <input name="subject" value="Invoice {number} from Island Pride Pools Inc." required></label>
+            <label>Subject <input name="subject" th:value="|${kind} {number} from Island Pride Pools Inc.|" required></label>
             <label for="email-message">Email body</label>
             <div class="email-body">
-                <textarea id="email-message" name="message" rows="4">Dear {customer},
-Thank you for choosing Island Pride Pools! Your invoice is ready.</textarea>
+                <textarea id="email-message" name="message" rows="4" th:text="|Dear {customer},&#10;Thank you for choosing Island Pride Pools! Your ${#strings.toLowerCase(kind)} is ready.|"></textarea>
                 <div th:replace="~{invoice-review :: amounts}"></div>
             </div>
         </section>
@@ -19,16 +18,16 @@ Thank you for choosing Island Pride Pools! Your invoice is ready.</textarea>
             <h2>PDF attachment preview</h2>
             <article class="invoice-paper">
                 <strong>Island Pride Pools Inc.</strong>
-                <h3>Invoice <span id="preview-number"></span></h3>
+                <h3><span th:text="${kind}"></span> <span id="preview-number"></span></h3>
                 <div class="preview-details">
                     <p>Bill to<br><strong id="preview-name"></strong><br><span id="preview-address"></span></p>
-                    <p>Invoice date: <span id="preview-date"></span><br>Due date: <span id="preview-due"></span></p>
+                    <p><span th:text="|${kind} date:|"></span> <span id="preview-date"></span><br><span th:text="${quote ? 'Expiration date:' : 'Due date:'}"></span> <span id="preview-due"></span></p>
                 </div>
                 <div th:replace="~{invoice-review :: amounts}"></div>
             </article>
         </section>
     </div>
-    <footer><button type="button" id="review-save">Save and close</button> <button type="submit" disabled>Send</button> <small>Email delivery is not available yet.</small></footer>
+    <footer><button type="button" id="review-save">Save and close</button> <button type="submit" th:disabled="${!quote}" th:text="${quote ? 'Simulate send' : 'Send'}"></button> <small th:text="${quote ? 'No email will be sent or delivery recorded.' : 'Email delivery is not available yet.'}"></small></footer>
 </form>
 <div th:fragment="amounts" class="review-amounts">
     <table>

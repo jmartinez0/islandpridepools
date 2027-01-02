@@ -82,7 +82,7 @@
             rangeForm.elements.end.setCustomValidity('');
         });
         rangeForm.addEventListener('input', () => rangeForm.elements.end.setCustomValidity(''));
-        range.addEventListener('close', () => date.value = applied);
+
         rangeForm.addEventListener('submit', event => {
             if (!validDates(rangeForm)) return event.preventDefault();
             const first = isoDate(rangeForm.elements.start);
@@ -94,12 +94,16 @@
             }
             start.value = first;
             end.value = last;
-            applied = 'custom';
+            date.value = 'custom';
+            applied = date.value;
             displayRange();
             filters.requestSubmit();
         });
         date.addEventListener('change', () => {
-            if (date.value === 'custom') return range.showModal();
+            if (date.value === 'custom') {
+                date.value = applied;
+                return range.showModal();
+            }
             applied = date.value;
             displayRange();
             filters.requestSubmit();

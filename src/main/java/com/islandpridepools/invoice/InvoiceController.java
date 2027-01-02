@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 
 import com.islandpridepools.customer.CustomerForm;
+import com.islandpridepools.estimate.EstimateRepository;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpStatus;
@@ -29,7 +30,10 @@ class InvoiceController {
 	private final InvoiceOptions options;
 	private final InvoiceCreation creation;
 
-	InvoiceController(InvoiceRepository invoices, InvoiceOptions options, InvoiceCreation creation) {
+	private final EstimateRepository estimates;
+
+	InvoiceController(InvoiceRepository invoices, InvoiceOptions options, InvoiceCreation creation, EstimateRepository estimates) {
+		this.estimates = estimates;
 		this.options = options;
 		this.creation = creation;
 		this.invoices = invoices;
@@ -60,17 +64,29 @@ class InvoiceController {
 
 	@GetMapping("/invoices/new")
 	String newInvoice(@RequestParam(required = false) Integer customer,
-			@RequestParam(required = false) Integer duplicate, Model model) {
+			@RequestParam(required = false) Integer duplicate, @RequestParam(required = false) Integer estimate, Model model) {
 		LocalDate today = LocalDate.now(NEW_YORK);
+		if (estimate != null && duplicate != null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
 		if (duplicate != null) {
 			invoices.detail(duplicate, false);
 			customer = invoices.customer(duplicate).id();
 			model.addAttribute("duplicate", duplicate);
-						model.addAttribute("toast", "Invoice duplicated");
+			model.addAttribute("toast", "Invoice duplicated");
 			model.addAttribute("items", invoices.items(duplicate));
 		}
-		model.addAttribute("initial", customer == null ? null : options.customer(customer)
-				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Active customer not found")));
+		if (estimate != null) {
+			var quote = estimates.convertible(estimate, false);
+			model.addAttribute("initial", estimates.customer(estimate));
+			model.addAttribute("sourceEstimateId", estimate);
+			model.addAttribute("conversionEstimateId", estimate);
+			model.addAttribute("estimateUpdatedAt", quote.updatedAt().toInstant().toString());
+			model.addAttribute("quotedRate", quote.taxRate());
+			model.addAttribute("quotedNotes", quote.notes());
+			model.addAttribute("items", estimates.items(estimate));
+		} else {
+			model.addAttribute("initial", customer == null ? null : options.customer(customer)
+					.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Active customer not found")));
+		}
 		model.addAttribute("number", invoices.nextNumber());
 		model.addAttribute("invoiceDate", today);
 		model.addAttribute("dueDate", today.plusMonths(1));
@@ -113,13 +129,13 @@ class InvoiceController {
 			RequestContextUtils.saveOutputFlashMap("/invoices", request, response);
 			return ResponseEntity.ok(Map.of("id", savedId));
 		} catch (ResponseStatusException ex) {
-			return ResponseEntity.status(ex.getStatusCode()).body(Map.of(ex.getStatusCode() == HttpStatus.CONFLICT ? "warning" : "error", ex.getReason()));
+			return ResponseEntity.status(ex.getStatusCode()).body(Map.of(ex instanceof InvoiceCreation.BalanceWarning ? "warning" : "error", ex.getReason()));
 		}
 	}
 
 	@PostMapping("/invoices/{id:[0-9]+}/void")
-	String voidInvoice(@PathVariable int id, RedirectAttributes redirect) {
-		invoices.voidInvoice(id);
+	String voidInvoice(@PathVariable int id, @RequestParam(required = false) String updatedAt, RedirectAttributes redirect) {
+		invoices.voidInvoice(id, updatedAt);
 		redirect.addFlashAttribute("toast", "Invoice voided");
 		return "redirect:/invoices";
 	}
@@ -128,6 +144,9 @@ class InvoiceController {
 	String detail(@PathVariable int id, @RequestParam(required = false) Integer customer, Model model) {
 		var detail = invoices.detail(id, false);
 		model.addAttribute("existing", detail);
+		model.addAttribute("updatedAt", detail.updatedAt().toInstant().toString());
+		model.addAttribute("sourceEstimateId", detail.estimateId());
+		if (detail.estimateId() != null) model.addAttribute("quotedRate", detail.taxRate());
 		var initial = invoices.customer(id);
 		model.addAttribute("initial", initial);
 		model.addAttribute("fromCustomer", customer != null && customer == initial.id());

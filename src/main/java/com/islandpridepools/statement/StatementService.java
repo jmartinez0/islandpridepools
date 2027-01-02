@@ -26,7 +26,7 @@ class StatementService {
 	}
 
 	record Draft(Integer customerId, LocalDate statementDate, String type, LocalDate startDate, LocalDate endDate,
-			boolean send, String email, Integer originCustomer) {
+			boolean send, String email, Integer originCustomer, String updatedAt) {
 		void validate() {
 			if (customerId == null || statementDate == null || endDate == null || type == null
 					|| !List.of("BALANCE_FORWARD", "OPEN_ITEM", "TRANSACTION").contains(type)) {
@@ -56,7 +56,7 @@ class StatementService {
 	record Item(Integer invoiceId, Integer paymentId, LocalDate transactionDate, LocalDate dueDate,
 			BigDecimal amount, BigDecimal amountReceived) {}
 	record Row(Item item, BigDecimal balance) {}
-	record Snapshot(Header header, LocalDate statementDate, boolean locked, List<Item> items) {
+	record Snapshot(Header header, LocalDate statementDate, boolean locked, List<Item> items, String updatedAt) {
 		public List<Row> getRows() {
 			var rows = new ArrayList<Row>();
 			BigDecimal running = header.balanceForward();
@@ -83,20 +83,22 @@ class StatementService {
 
 	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 	public Snapshot load(int id) {
-		var saved = jdbc.sql("SELECT * FROM statements WHERE id = ?").param(id).query((rs, n) -> {
+		var saved = jdbc.sql("SELECT *, extract(epoch FROM updated_at)::text AS version FROM statements WHERE id = ?")
+				.param(id).query((rs, n) -> {
 			var header = new Header(rs.getInt("customer_id"), rs.getString("customer_name"), rs.getString("customer_company"),
 					rs.getString("customer_address"), rs.getString("customer_city"), rs.getString("customer_state"),
 					rs.getString("customer_zip"), rs.getString("statement_type"), rs.getObject("start_date", LocalDate.class),
 					rs.getObject("end_date", LocalDate.class), rs.getBigDecimal("balance_forward"), rs.getBigDecimal("current_due"),
 					rs.getBigDecimal("overdue_1_30"), rs.getBigDecimal("overdue_31_60"), rs.getBigDecimal("overdue_61_90"),
 					rs.getBigDecimal("overdue_91_plus"));
-			return new Snapshot(header, rs.getObject("statement_date", LocalDate.class), rs.getObject("delivered_at") != null, List.of());
+			return new Snapshot(header, rs.getObject("statement_date", LocalDate.class), rs.getObject("delivered_at") != null,
+					List.of(), rs.getString("version"));
 		}).optional().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Statement not found."));
 		var items = jdbc.sql("""
 				SELECT invoice_id, payment_id, transaction_date, due_date, amount, amount_received
 				FROM statement_items WHERE statement_id = ? ORDER BY position
 				""").param(id).query(Item.class).list();
-		return new Snapshot(saved.header(), saved.statementDate(), saved.locked(), items);
+		return new Snapshot(saved.header(), saved.statementDate(), saved.locked(), items, saved.updatedAt());
 	}
 
 	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -105,7 +107,7 @@ class StatementService {
 		if (id != null) {
 			var saved = load(id);
 			if (saved.locked()) return saved;
-			if (saved.header().matches(draft)) return new Snapshot(saved.header(), draft.statementDate(), false, saved.items());
+			if (saved.header().matches(draft)) return new Snapshot(saved.header(), draft.statementDate(), false, saved.items(), saved.updatedAt());
 		}
 		return generate(draft);
 	}
@@ -151,19 +153,23 @@ class StatementService {
 		var header = new Header(customer.id(), customer.name(), customer.company(), customer.address(), customer.city(),
 				customer.state(), customer.zip(), d.type(), d.startDate(), d.endDate(), forward ? opening : null,
 				aging[0], aging[1], aging[2], aging[3], aging[4]);
-		if (header.getAmountDue().compareTo(BigDecimal.TEN.pow(10)) >= 0) throw invalid("Statement amount exceeds the supported limit.");
-		return new Snapshot(header, d.statementDate(), false, items);
+		BigDecimal limit = BigDecimal.TEN.pow(10);
+		if (forward && opening.abs().compareTo(limit) >= 0) throw invalid("Balance forward exceeds the supported limit.");
+		if (header.getAmountDue().compareTo(limit) >= 0) throw invalid("Statement amount exceeds the supported limit.");
+		return new Snapshot(header, d.statementDate(), false, items, null);
 	}
 
 	@Transactional
 	public int save(Integer id, Draft draft) {
 		draft.validate();
 		if (id != null) {
-			jdbc.sql("SELECT id FROM statements WHERE id = ? FOR UPDATE").param(id).query(Integer.class).optional();
+			lockDraft(id, draft.updatedAt());
 			var saved = load(id);
-			if (saved.locked()) throw locked();
 			if (saved.header().matches(draft)) {
-				jdbc.sql("UPDATE statements SET statement_date = ?, updated_at = current_timestamp WHERE id = ?")
+				jdbc.sql("""
+						UPDATE statements SET statement_date = ?,
+						    updated_at = greatest(clock_timestamp(), updated_at + interval '1 microsecond') WHERE id = ?
+						""")
 						.params(draft.statementDate(), id).update();
 				return id;
 			}
@@ -182,7 +188,7 @@ class StatementService {
 				    customer_zip = :customerZip, statement_type = :type, statement_date = :statementDate, start_date = :startDate,
 				    end_date = :endDate, balance_forward = :balanceForward, current_due = :currentDue, overdue_1_30 = :overdue1To30,
 				    overdue_31_60 = :overdue31To60, overdue_61_90 = :overdue61To90, overdue_91_plus = :overdue91Plus,
-				    updated_at = current_timestamp WHERE id = :id RETURNING id
+				    updated_at = greatest(clock_timestamp(), updated_at + interval '1 microsecond') WHERE id = :id RETURNING id
 				""";
 		var h = snapshot.header();
 		int savedId = jdbc.sql(sql).param("id", id).param("statementDate", draft.statementDate())
@@ -204,8 +210,23 @@ class StatementService {
 		return savedId;
 	}
 
-	void delete(int id) {
-		if (jdbc.sql("DELETE FROM statements WHERE id = ? AND delivered_at IS NULL").param(id).update() != 1) throw locked();
+	@Transactional
+	public void delete(int id, String updatedAt) {
+		lockDraft(id, updatedAt);
+		jdbc.sql("DELETE FROM statements WHERE id = ?").param(id).update();
+	}
+
+	private void lockDraft(int id, String updatedAt) {
+		record Version(boolean delivered, String updatedAt) {}
+		var current = jdbc.sql("""
+				SELECT delivered_at IS NOT NULL AS delivered, extract(epoch FROM updated_at)::text AS updated_at
+				FROM statements WHERE id = ? FOR UPDATE
+				""").param(id).query(Version.class).optional()
+				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Statement not found."));
+		if (current.delivered()) throw locked();
+		if (!current.updatedAt().equals(updatedAt)) {
+			throw new ResponseStatusException(HttpStatus.PRECONDITION_FAILED, "Statement changed. Reload before trying again.");
+		}
 	}
 
 	private static ResponseStatusException invalid(String reason) {

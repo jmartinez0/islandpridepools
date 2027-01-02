@@ -98,11 +98,11 @@ class PaymentTests {
 		int id = create(customer, draft(customer, "90", "CHECK", "Manual",
 				allocation(first, "30"), allocation(second, "60")));
 		String url = "/payments/" + id;
-		save(url, draft(customer, "90", "CHECK", "Manual", allocation(first, "30"), allocation(third, "60")))
+		save(url, edit(id, draft(customer, "90", "CHECK", "Manual", allocation(first, "30"), allocation(third, "60"))))
 				.andExpect(status().isOk()).andExpect(jsonPath("$.id").value(id));
 		var moved = List.of(first + ":30.00:active", second + ":60.00:reversed", third + ":60.00:active");
 		assertEquals(moved, history(id));
-		String changed = draft(customer, "110", "CHECK", "Manual", allocation(first, "30"), allocation(third, "80"));
+		String changed = edit(id, draft(customer, "110", "CHECK", "Manual", allocation(first, "30"), allocation(third, "80")));
 		save(url, changed).andExpect(status().isConflict()).andExpect(jsonPath("$.warning").value(containsString("closed payment")));
 		assertEquals(moved, history(id));
 		save(url, confirm(changed)).andExpect(status().isOk()).andExpect(jsonPath("$.id").value(id));
@@ -112,13 +112,34 @@ class PaymentTests {
 	}
 
 	@Test
+	void allocationOnlyEditInvalidatesOldFormAndConfirmation() throws Exception {
+		int customer = customer("PaymentTestStale");
+		int first = invoice(customer);
+		int second = invoice(customer);
+		String original = draft(customer, "50", "CASH", "", allocation(first, "50"));
+		int id = create(customer, original);
+		String url = "/payments/" + id;
+		String stale = edit(id, original.replace("Synthetic payment", "New memo"));
+		String changed = edit(id, draft(customer, "75", "CASH", "", allocation(first, "75")));
+		save(url, changed).andExpect(status().isConflict()).andExpect(jsonPath("$.warning").isNotEmpty());
+		save(url, edit(id, draft(customer, "50", "CASH", "", allocation(second, "50")))).andExpect(status().isOk());
+		for (String rejected : List.of(original, stale, confirm(changed))) {
+			save(url, rejected).andExpect(status().isPreconditionFailed()).andExpect(jsonPath("$.error").isNotEmpty())
+					.andExpect(jsonPath("$.warning").doesNotExist());
+		}
+		assertEquals(List.of(first + ":50.00:reversed", second + ":50.00:active"), history(id));
+		assertEquals(1, jdbc.sql("SELECT count(*) FROM payments WHERE id = ? AND amount = 50 AND memo = 'Synthetic payment'")
+				.param(id).query(Integer.class).single());
+	}
+
+	@Test
 	void changingCustomerReversesOldAllocationsAndOnlyPaysNewCustomer() throws Exception {
 		int first = customer("Taylor");
 		int second = customer("Cameron");
 		int original = invoice(first);
 		int replacement = invoice(second);
 		int id = create(first, draft(first, "100", "ZELLE", "", allocation(original, "100")));
-		save("/payments/" + id, draft(second, "100", "OTHER", "Transfer", allocation(replacement, "100")))
+		save("/payments/" + id, edit(id, draft(second, "100", "OTHER", "Transfer", allocation(replacement, "100"))))
 				.andExpect(status().isOk());
 		assertEquals(List.of(original + ":100.00:reversed", replacement + ":100.00:active"), history(id));
 		mvc.perform(get("/customers/{id}", first)).andExpect(content().string(containsString("<dd>$100.00</dd>")));
@@ -137,7 +158,10 @@ class PaymentTests {
 		int id = create(customer, draft);
 		mvc.perform(get("/customers/{id}", customer)).andExpect(status().isOk())
 				.andExpect(content().string(containsString("<dd>$65.00</dd>")));
-		mvc.perform(post("/payments/{id}/void", id)).andExpect(status().is3xxRedirection());
+		String stale = version(id);
+		save("/payments/" + id, edit(id, draft)).andExpect(status().isOk());
+		mvc.perform(post("/payments/{id}/void", id).param("updatedAt", stale)).andExpect(status().isPreconditionFailed());
+		mvc.perform(post("/payments/{id}/void", id).param("updatedAt", version(id))).andExpect(status().is3xxRedirection());
 		assertEquals(1, jdbc.sql("SELECT count(*) FROM payments WHERE id = ? AND voided_at IS NOT NULL")
 				.param(id).query(Integer.class).single());
 		assertEquals(List.of(invoice + ":35.00:reversed"), history(id));
@@ -194,6 +218,17 @@ class PaymentTests {
 				{"customerId":%d,"amount":%s,"method":"%s","paymentDate":"%s","reference":"%s",
 				 "memo":"Synthetic payment","allocations":[%s],"confirmed":false}
 				""".formatted(customer, amount, method, today, reference, String.join(",", allocations));
+	}
+
+	private String version(int id) {
+		return jdbc.sql("SELECT extract(epoch FROM updated_at)::text FROM payments WHERE id = ?")
+				.param(id).query(String.class).single();
+	}
+
+	private String edit(int id, String draft) throws Exception {
+		String version = version(id);
+		mvc.perform(get("/payments/{id}", id)).andExpect(content().string(containsString("data-updated-at=\"" + version + "\"")));
+		return "{\"updatedAt\":\"" + version + "\"," + draft.substring(1);
 	}
 
 	private String confirm(String draft) {

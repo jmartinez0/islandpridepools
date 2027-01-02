@@ -1,6 +1,9 @@
 'use strict';
 
 const invoice = document.querySelector('#invoice');
+const { kind, directory, conversion, origin: customerOrigin = '' } = invoice.dataset;
+const estimate = kind === 'Estimate';
+const locked = invoice.matches('.voided, .locked');
 const customerInput = document.querySelector('#invoice-customer');
 const info = document.querySelector('#customer-info');
 const { invoiceDate, dueDate, notes } = invoice.elements;
@@ -20,7 +23,21 @@ function markEdited() {
     window.addEventListener('beforeunload', warnBeforeLeaving);
 }
 
-if (invoice.dataset.duplicate) markEdited();
+if (invoice.dataset.duplicate || conversion) markEdited();
+document.querySelector('#return-pending')?.addEventListener('submit', event => {
+    const message = event.currentTarget.dataset.accepted === 'true'
+        ? 'Revoke acceptance? This removes the customer’s acceptance and acceptance date immediately, even if you make no edits. The estimate will return to Pending and must be accepted again. Revoke acceptance and allow editing?'
+        : 'Remove the rejection and return this estimate to Pending for editing?';
+    if (!confirm(message)) event.preventDefault();
+});
+document.querySelector('#delete-estimate')?.addEventListener('submit', event => {
+    if (!confirm('Permanently delete this estimate? This cannot be undone.')) event.preventDefault();
+});
+document.querySelector('#convert-estimate')?.addEventListener('click', event => {
+    if (event.currentTarget.dataset.expired === 'true' && !confirm('This estimate has expired. Convert it to an invoice anyway?')) {
+        event.preventDefault();
+    }
+});
 invoice.addEventListener('input', markEdited);
 document.querySelector('#void-invoice')?.addEventListener('submit', event => {
     const applied = Number(event.target.querySelector('button').dataset.applied);
@@ -102,22 +119,31 @@ function inlineEditor(dialog, kind) {
 
 const addCustomer = inlineEditor(document.querySelector('#new-customer'), 'customers');
 const addProduct = inlineEditor(document.querySelector('#product-dialog'), 'products');
-if (!customerInput.readOnly) invoicePicker(customerInput, 'customers', item => {
+if (!locked && !customerInput.readOnly) invoicePicker(customerInput, 'customers', item => {
     markEdited();
     customer = item;
     info.textContent = item?.info ?? '';
     calculate();
 }, addCustomer);
 
+function defaultDueDate(iso) {
+    if (!iso) return '';
+    const next = new Date(iso);
+    const day = next.getUTCDate();
+    next.setUTCMonth(next.getUTCMonth() + (estimate ? 13 : 2), 0);
+    next.setUTCDate(Math.min(day, next.getUTCDate()));
+    return displayDate(next.toISOString().slice(0, 10));
+}
+
+let autoExpire = dueDate.value === defaultDueDate(isoDate(invoiceDate));
+dueDate.addEventListener('input', () => autoExpire = false);
 invoiceDate.addEventListener('change', () => {
     const iso = isoDate(invoiceDate);
     if (!iso) return;
-    const next = new Date(iso);
-    const day = next.getUTCDate();
-    next.setUTCMonth(next.getUTCMonth() + 2, 0);
-    next.setUTCDate(Math.min(day, next.getUTCDate()));
-    dueDate.setCustomValidity('');
-    dueDate.value = displayDate(next.toISOString().slice(0, 10));
+    if (!estimate || autoExpire) {
+        dueDate.setCustomValidity('');
+        dueDate.value = defaultDueDate(iso);
+    }
     calculate();
 });
 
@@ -138,6 +164,7 @@ function setupRow(row) {
         calculate();
     }, addProduct);
     row.querySelector('.delete-line').addEventListener('click', () => {
+        markEdited();
         row.remove();
         if (!body.rows.length) addRow(false);
         calculate();
@@ -163,7 +190,7 @@ function scaled(input, positive = false) {
 
 function calculate(edited) {
     const suffolk = customer?.county === 'SUFFOLK' && isoDate(invoiceDate) >= invoice.dataset.rateChange;
-    const rate = Number(suffolk ? invoice.dataset.suffolkRate : invoice.dataset.baseRate);
+    const rate = Number(invoice.dataset.quotedRate || (suffolk ? invoice.dataset.suffolkRate : invoice.dataset.baseRate));
     const county = { NASSAU: 'Nassau', SUFFOLK: 'Suffolk' }[customer?.county] ?? 'New York';
     const exempt = customer?.taxable === 'false';
     let subtotal = 0n;
@@ -187,10 +214,10 @@ function calculate(edited) {
             price.value = (Number(cents) / 100).toFixed(2);
         }
         const line = (scaled(price) * qty + 50n) / 100n;
-        if (edited !== amount) {
+        if (edited !== amount && !amount.validity.customError) {
             amount.value = (Number(line) / 100).toFixed(2);
             amount.setCustomValidity('');
-        } else if (amount.validity.valid && scaled(amount) !== line) {
+        } else if (edited === amount && amount.validity.valid && scaled(amount) !== line) {
             amount.setCustomValidity('This quantity cannot produce that amount with a two-decimal rate.');
         }
         subtotal += line;
@@ -212,6 +239,9 @@ function calculate(edited) {
 }
 
 body.addEventListener('input', event => {
+    if (event.target.matches('.quantity, .price')) {
+        event.target.closest('tr').querySelector('.amount').setCustomValidity('');
+    }
     if (event.target.matches('.tax')) calculate();
 });
 body.addEventListener('focusout', event => {
@@ -244,6 +274,7 @@ body.addEventListener('drop', event => {
     event.preventDefault();
     const target = event.target.closest('tr');
     if (target && target !== moving) {
+        markEdited();
         if (moving.sectionRowIndex < target.sectionRowIndex) target.after(moving);
         else target.before(moving);
         calculate();
@@ -253,8 +284,12 @@ body.addEventListener('keydown', event => {
     if (!event.target.matches('.move') || !['ArrowUp', 'ArrowDown'].includes(event.key)) return;
     event.preventDefault();
     const row = event.target.closest('tr');
-    if (event.key === 'ArrowUp') row.previousElementSibling?.before(row);
-    else row.nextElementSibling?.after(row);
+    const up = event.key === 'ArrowUp';
+    const target = up ? row.previousElementSibling : row.nextElementSibling;
+    if (!target) return;
+    markEdited();
+    if (up) target.before(row);
+    else target.after(row);
     event.target.focus();
     calculate();
 });
@@ -319,7 +354,7 @@ function displayPage() {
     review.hidden = !reviewing;
     back.href = reviewing ? createUrl : parentUrl;
     back.textContent = reviewing ? `← ${editorHeading}` : parentLabel;
-    heading.textContent = reviewing ? `Review Invoice ${number}` : editorHeading;
+    heading.textContent = reviewing ? `Review ${kind} ${number}` : editorHeading;
     document.title = createTitle.replace(editorHeading, heading.textContent);
     window.scrollTo(0, 0);
 }
@@ -330,12 +365,15 @@ back.addEventListener('click', event => {
     history.back();
 });
 window.addEventListener('popstate', displayPage);
-review.addEventListener('submit', event => event.preventDefault());
+review.addEventListener('submit', event => {
+    event.preventDefault();
+    if (estimate) invoice.requestSubmit(document.querySelector('#simulate-send'));
+});
 document.querySelector('#review-save').addEventListener('click', () => invoice.requestSubmit());
 invoice.addEventListener('submit', async event => {
     event.preventDefault();
     const save = invoice.querySelector('[type="submit"]');
-    if (invoice.classList.contains('voided') || save.disabled || !validDates(invoice)) return;
+    if (locked || save.disabled || !validDates(invoice)) return;
     const rows = selectedRows();
     if (!rows.length) {
         alert('Select a product or service.');
@@ -356,7 +394,11 @@ invoice.addEventListener('submit', async event => {
             taxable: row.querySelector('.tax').checked
         };
     });
-    const draft = { customerId: Number(customer.id), invoiceDate: isoDate(invoiceDate), dueDate: isoDate(dueDate), notes: notes.value, lines };
+    const draft = { customerId: Number(customer.id), invoiceDate: isoDate(invoiceDate), dueDate: isoDate(dueDate), notes: notes.value, lines, updatedAt: invoice.dataset.updatedAt };
+    if (conversion) {
+        draft.estimateId = Number(conversion);
+        draft.estimateUpdatedAt = invoice.dataset.estimateUpdatedAt;
+    }
     (review.hidden ? invoice : review).querySelector('footer').prepend(error);
     save.disabled = true;
     error.textContent = '';
@@ -376,20 +418,35 @@ invoice.addEventListener('submit', async event => {
             result = await response.json();
         }
         if (!response.ok || !result.id) {
-            error.textContent = result.error ?? 'Check the invoice fields and try again.';
+            error.textContent = result.error ?? `Check the ${kind.toLowerCase()} fields and try again.`;
             save.disabled = false;
             return;
         }
         window.removeEventListener('beforeunload', warnBeforeLeaving);
-        location.replace('/invoices');
+        if (estimate && event.submitter?.id === 'simulate-send') {
+            const delivery = document.createElement('form');
+            delivery.method = 'post';
+            const url = new URL(`/estimates/${result.id}/send${customerOrigin}`, location.origin);
+            url.searchParams.set('method', 'EMAIL');
+            delivery.action = url.href;
+            const recipient = document.createElement('input');
+            recipient.type = 'hidden';
+            recipient.name = 'email';
+            recipient.value = email.to.value;
+            delivery.append(recipient);
+            document.body.append(delivery);
+            delivery.submit();
+            return;
+        }
+        location.replace(directory);
     } catch {
-        error.textContent = 'Could not confirm the save. Check Invoices before retrying.';
+        error.textContent = `Could not confirm the save. Check ${kind}s before retrying.`;
         save.disabled = false;
     }
 });
 
-for (const row of body.rows) setupRow(row);
+if (!locked) for (const row of body.rows) setupRow(row);
 calculate();
-if (invoice.classList.contains('voided')) {
+if (locked) {
     for (const field of invoice.elements) field.disabled = true;
 } else if (!customer) customerInput.focus();

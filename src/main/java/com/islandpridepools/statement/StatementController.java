@@ -39,7 +39,7 @@ class StatementController {
 		Snapshot snapshot = null;
 		if (id != null) snapshot = statements.load(id);
 		else if (customer != null) {
-			snapshot = statements.preview(null, new Draft(customer, today, "BALANCE_FORWARD", start, end, false, null, null));
+			snapshot = statements.preview(null, new Draft(customer, today, "BALANCE_FORWARD", start, end, false, null, null, null));
 		}
 		var header = snapshot == null ? null : snapshot.header();
 		var contact = header == null ? null : options.accountCustomer(header.customerId()).orElseThrow();
@@ -66,7 +66,7 @@ class StatementController {
 			@RequestParam LocalDate statementDate, @RequestParam String type, @RequestParam(required = false) LocalDate startDate,
 			@RequestParam LocalDate endDate, Model model) {
 		try {
-			var draft = new Draft(customerId, statementDate, type, startDate, endDate, false, null, null);
+			var draft = new Draft(customerId, statementDate, type, startDate, endDate, false, null, null, null);
 			model.addAttribute("snapshot", statements.preview(id, draft));
 			model.addAttribute("number", id == null ? statements.nextNumber() : id);
 			return "statement-paper :: paper";
@@ -95,8 +95,9 @@ class StatementController {
 	}
 
 	@PostMapping("/statements/{id:[0-9]+}/delete")
-	String delete(@PathVariable int id, @RequestParam(required = false) Integer originCustomer, RedirectAttributes redirect) {
-		statements.delete(id);
+	String delete(@PathVariable int id, @RequestParam(required = false) Integer originCustomer,
+			@RequestParam(required = false) String updatedAt, RedirectAttributes redirect) {
+		statements.delete(id, updatedAt);
 		redirect.addFlashAttribute("toast", "Statement deleted");
 		return "redirect:" + directory(originCustomer);
 	}

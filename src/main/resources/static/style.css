@@ -37,7 +37,7 @@ textarea {
     font-family: sans-serif;
 }
 
-#filters:is([action="/invoices"], [action="/payments"], [action="/statements"]) {
+#filters:is([action="/estimates"], [action="/invoices"], [action="/payments"], [action="/statements"]) {
     display: flex;
     align-items: end;
     gap: 1rem;
@@ -230,6 +230,7 @@ dialog footer {
 
 #invoice-actions:not([hidden]) {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 0.5rem;
 }
@@ -238,6 +239,6 @@ dialog footer {
     text-decoration: line-through;
 }
 
-#invoice.voided :is(button, footer, .date-picker) {
+#invoice:is(.voided, .locked) :is(button, footer, .date-picker) {
     display: none;
 }

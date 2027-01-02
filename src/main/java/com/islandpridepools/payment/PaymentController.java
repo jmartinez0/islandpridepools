@@ -62,7 +62,7 @@ class PaymentController {
 
 	@GetMapping({"/payments/new", "/payments/{id:[0-9]+}"})
 	String editor(@PathVariable(required = false) Integer id, @RequestParam(required = false) Integer customer,
-			@RequestParam(required = false) Integer invoice, Model model) {
+			@RequestParam(required = false) Integer invoice, @RequestParam(required = false) Integer estimate, Model model) {
 		var payment = id == null ? null : payments.detail(id);
 		Integer customerId = customer;
 		if (payment != null) customerId = payment.customerId();
@@ -76,8 +76,11 @@ class PaymentController {
 		model.addAttribute("paymentDate", payment == null ? LocalDate.now(NEW_YORK) : payment.paymentDate());
 		model.addAttribute("selectedInvoice", payment == null ? invoice : null);
 		if (customerId != null) model.addAttribute("account", payments.account(customerId, id));
-		if (invoice != null && payment == null) {
-			model.addAttribute("backUrl", "/invoices/" + invoice);
+		if (invoice != null) {
+			var back = org.springframework.web.util.UriComponentsBuilder.fromPath("/invoices/" + invoice);
+			if (estimate != null) back.queryParam("estimate", estimate);
+			if (customer != null && customer.equals(customerId)) back.queryParam("customer", customer);
+			model.addAttribute("backUrl", back.toUriString());
 			model.addAttribute("backLabel", "Invoice " + invoice);
 		} else if (customer != null && customer.equals(customerId)) {
 			model.addAttribute("backUrl", "/customers/" + customer);
@@ -110,8 +113,8 @@ class PaymentController {
 	}
 
 	@PostMapping("/payments/{id:[0-9]+}/void")
-	String voidPayment(@PathVariable int id, RedirectAttributes redirect) {
-		service.voidPayment(id);
+	String voidPayment(@PathVariable int id, @RequestParam(required = false) String updatedAt, RedirectAttributes redirect) {
+		service.voidPayment(id, updatedAt);
 		redirect.addFlashAttribute("toast", "Payment voided");
 		return "redirect:/payments";
 	}

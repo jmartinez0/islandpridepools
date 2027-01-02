@@ -1,9 +1,16 @@
 <!doctype html>
-<html lang="en-US" xmlns:th="http://www.thymeleaf.org">
+<html lang="en-US" xmlns:th="http://www.thymeleaf.org"
+      th:with="quote=${estimate == true}, kind=${quote ? 'Estimate' : 'Invoice'}, directory=${quote ? '/estimates' : '/invoices'},
+               title=${existing == null ? (quote ? 'New estimate' : 'New invoice') : kind + ' ' + number},
+               origin=${initial != null and param.customer != null and param.customer[0] == #strings.toString(initial.id) ? '?customer=' + initial.id : ''},
+               sourceUrl=${sourceEstimateId == null ? null : '/estimates/' + sourceEstimateId + origin},
+               backToEstimate=${conversionEstimateId != null or (sourceEstimateId != null and param.estimate != null and param.estimate[0] == #strings.toString(sourceEstimateId))},
+               paymentQuery=${'?invoice=' + number + (backToEstimate ? '&amp;estimate=' + sourceEstimateId : '') + #strings.replace(origin, '?', '&amp;')},
+               locked=${quote and (convertedInvoiceId != null or acceptedAt != null or rejectedAt != null)}">
     <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <title th:text="${existing == null ? 'New invoice' : 'Invoice ' + number} + ' — Island Pride Pools'"></title>
+        <title th:text="${title} + ' — Island Pride Pools'"></title>
         <link rel="stylesheet" href="/style.css" />
         <script defer src="/invoice-dates.js"></script>
         <script blocking="render" defer src="/invoice-picker.js"></script>
@@ -12,18 +19,37 @@
     <body>
         <aside th:replace="~{index :: sidebar}"></aside>
         <main class="invoice-create">
-            <th:block th:if="${duplicate != null}">
-                <a th:replace="~{navigation :: back(@{/invoices/{id}(id=${duplicate})}, |Invoice ${duplicate}|)}"></a>
+            <th:block th:if="${backToEstimate}">
+                <a th:replace="~{navigation :: back(${sourceUrl}, |Estimate ${sourceEstimateId}|)}"></a>
             </th:block>
-            <th:block th:unless="${duplicate != null}">
-                <a th:replace="${initial == null or (existing != null and fromCustomer != true)} ? ~{navigation :: back(@{/invoices}, 'Invoices')} : ~{navigation :: back(@{/customers/{id}(id=${initial.id})}, ${initial.name})}"></a>
+            <th:block th:if="${duplicate != null}">
+                <a th:replace="~{navigation :: back(${directory + '/' + duplicate + origin}, |${kind} ${duplicate}|)}"></a>
+            </th:block>
+            <th:block th:if="${!backToEstimate and duplicate == null}">
+                <a th:replace="${origin == ''} ? ~{navigation :: back(${directory}, |${kind}s|)} : ~{navigation :: back(@{/customers/{id}(id=${initial.id})}, ${initial.name})}"></a>
             </th:block>
             <header>
-                <h1 th:text="${existing == null ? 'New invoice' : 'Invoice ' + number}" th:class="${existing?.voided == true ? 'voided' : null}"></h1>
-                <div id="invoice-actions" th:if="${existing != null}">
+                <h1 th:text="${title}" th:class="${!quote and existing?.voided == true ? 'voided' : null}"></h1>
+                <div id="invoice-actions" th:if="${quote and existing != null}" th:with="path=${directory + '/' + number}">
+                    <strong th:text="${#strings.capitalize(status)}"></strong>
+                    <a th:if="${convertedInvoiceId != null}" th:href="${'/invoices/' + convertedInvoiceId + '?estimate=' + number + #strings.replace(origin, '?', '&amp;')}" th:text="|Invoice ${convertedInvoiceId}|"></a>
+                    <th:block th:if="${convertedInvoiceId == null}">
+                        <form th:unless="${locked}" method="post" th:action="${path + '/accept' + origin}"><input type="hidden" name="updatedAt" th:value="${updatedAt}" /><button>Mark as accepted</button></form>
+                        <form th:unless="${locked}" method="post" th:action="${path + '/reject' + origin}"><input type="hidden" name="updatedAt" th:value="${updatedAt}" /><button>Mark as rejected</button></form>
+                        <form th:if="${locked}" method="post" th:action="${path + '/pending' + origin}" id="return-pending" th:data-accepted="${acceptedAt != null}"><input type="hidden" name="updatedAt" th:value="${updatedAt}" /><button>Return to pending</button></form>
+                        <a th:if="${rejectedAt == null}" id="convert-estimate" th:data-expired="${status == 'expired'}" th:href="${'/invoices/new?estimate=' + number + #strings.replace(origin, '?', '&amp;')}">Convert to invoice</a>
+                        <form th:if="${!locked and !existing.delivered}" method="post" id="delete-estimate" th:action="${path + '/delete' + origin}"><input type="hidden" name="updatedAt" th:value="${updatedAt}" /><button>Delete estimate</button></form>
+                    </th:block>
+                    <form action="/estimates/new" method="get">
+                        <input th:if="${origin != ''}" type="hidden" name="customer" th:value="${initial.id}" />
+                        <button name="duplicate" th:value="${number}">Duplicate estimate</button>
+                    </form>
+                </div>
+                <div id="invoice-actions" th:if="${!quote and existing != null}">
                     <strong th:if="${existing.voided}">Void</strong>
-                    <a th:if="${!existing.voided and existing.balance > 0}" th:href="@{/payments/new(invoice=${number})}">Receive payment</a>
+                    <a th:if="${!existing.voided and existing.balance > 0}" th:href="${'/payments/new' + paymentQuery}">Receive payment</a>
                     <form th:unless="${existing.voided}" id="void-invoice" method="post" th:action="@{/invoices/{id}/void(id=${number})}">
+                        <input type="hidden" name="updatedAt" th:value="${updatedAt}" />
                         <button type="submit" th:data-applied="${existing.applied}">Void invoice</button>
                     </form>
                     <form action="/invoices/new" method="get">
@@ -31,21 +57,24 @@
                     </form>
                 </div>
             </header>
-            <form id="invoice" th:data-duplicate="${duplicate}" th:class="${existing?.voided == true ? 'voided' : null}" th:action="${existing == null ? '/invoices' : '/invoices/' + number}" method="post" autocomplete="off"
+            <p th:if="${sourceEstimateId != null}"><a th:href="${sourceUrl}" th:text="|Created from Estimate ${sourceEstimateId}|"></a></p>
+            <form id="invoice" th:data-quoted-rate="${quotedRate}" th:data-updated-at="${updatedAt}" th:data-duplicate="${duplicate}" th:data-kind="${kind}" th:data-directory="${directory}" th:data-conversion="${conversionEstimateId}" th:data-estimate-updated-at="${estimateUpdatedAt}" th:data-origin="${origin}"
+                  th:class="${locked ? 'locked' : (!quote and existing?.voided == true ? 'voided' : null)}" th:action="${existing == null ? directory : directory + '/' + number}" method="post" autocomplete="off"
                   th:data-base-rate="${baseRate}" th:data-suffolk-rate="${suffolkRate}" th:data-rate-change="${rateChange}">
-                <section class="invoice-fields" aria-label="Invoice information">
+                <section class="invoice-fields" th:aria-label="|${kind} information|">
                     <div>
                         <label for="invoice-customer">Customer</label><br />
                         <input id="invoice-customer" type="search" placeholder="Search customers" required
-                               th:readonly="${existing != null and existing.customerLocked}"
+                               th:readonly="${conversionEstimateId != null or (existing != null and existing.customerLocked)}"
                                th:value="${initial?.name}" th:data-id="${initial?.id}" th:data-name="${initial?.name}"
                                th:data-email="${initial?.email}" th:data-address="${initial?.location}"
                                th:data-info="${initial?.info}" th:data-taxable="${initial?.taxable}" th:data-county="${existing == null ? initial?.county : existing.county}" />
                         <div id="customer-info" th:text="${initial?.info}"></div>
                     </div>
-                    <div>Invoice no.<br /><span id="invoice-number" th:title="${existing == null ? 'Assigned when saved' : null}" th:text="${number}"></span></div>
-                    <div><label for="invoiceDate">Invoice date</label><br /><input id="invoiceDate" type="text" class="invoice-date" placeholder="MM/DD/YYYY" size="10" name="invoiceDate" th:value="${#temporals.format(invoiceDate, 'MM/dd/yyyy')}" required /><span th:replace="~{invoice-create :: calendar('Invoice date', false)}"></span></div>
-                    <div><label for="dueDate">Due date</label><br /><input id="dueDate" type="text" class="invoice-date" placeholder="MM/DD/YYYY" size="10" name="dueDate" th:value="${#temporals.format(dueDate, 'MM/dd/yyyy')}" required /><span th:replace="~{invoice-create :: calendar('Due date', false)}"></span></div>
+                    <div><span th:text="|${kind} no.|"></span><br /><span id="invoice-number" th:title="${existing == null ? 'Assigned when saved' : null}" th:text="${number}"></span></div>
+                    <div><label for="invoiceDate" th:text="|${kind} date|">Invoice date</label><br /><input id="invoiceDate" type="text" class="invoice-date" placeholder="MM/DD/YYYY" size="10" name="invoiceDate" th:value="${#temporals.format(invoiceDate, 'MM/dd/yyyy')}" required /><span th:replace="~{invoice-create :: calendar(|${kind} date|, false)}"></span></div>
+                    <div><label for="dueDate" th:text="${quote ? 'Expiration date' : 'Due date'}">Due date</label><br /><input id="dueDate" type="text" class="invoice-date" placeholder="MM/DD/YYYY" size="10" name="dueDate" th:value="${#temporals.format(dueDate, 'MM/dd/yyyy')}" required /><span th:replace="~{invoice-create :: calendar(${quote ? 'Expiration date' : 'Due date'}, false)}"></span></div>
+                    <div th:if="${quote and existing != null}">Accepted date<br /><span th:text="${acceptedAt == null ? (status == 'pending' ? 'Pending' : '—') : #temporals.format(acceptedAt, 'MM/dd/yyyy', 'America/New_York')}"></span></div>
                 </section>
                 <h2>Product or service</h2>
                 <div class="line-scroll">
@@ -67,14 +96,14 @@
                     </table>
                 </div>
                 <button type="button" id="add-line">Add line</button>
-                <section class="invoice-summary" aria-label="Invoice totals">
-                    <label>Internal notes<br /><textarea name="notes" rows="4" th:text="${existing?.notes}"></textarea></label>
+                <section class="invoice-summary" th:aria-label="|${kind} totals|">
+                    <label>Internal notes<br /><textarea name="notes" rows="4" th:text="${existing?.notes ?: quotedNotes}"></textarea></label>
                     <dl>
                         <dt>Subtotal</dt><dd id="subtotal">$0.00</dd>
                         <dt>Sales tax</dt><dd id="sales-tax">$0.00</dd>
                         <dt>Total</dt><dd id="total">$0.00</dd>
                         <th:block th:each="paid : ${payments}">
-                            <dt><a th:href="@{/payments/{id}(id=${paid.id})}" th:text="|Payment on ${#temporals.format(paid.paymentDate, 'MM/dd/yyyy')}|"></a></dt>
+                            <dt><a th:href="${'/payments/' + paid.id + paymentQuery}" th:text="|Payment on ${#temporals.format(paid.paymentDate, 'MM/dd/yyyy')}|"></a></dt>
                             <dd th:text="${'-$' + #numbers.formatDecimal(paid.amount, 1, 'COMMA', 2, 'POINT')}"></dd>
                         </th:block>
                         <th:block th:if="${!#lists.isEmpty(payments)}">
@@ -86,6 +115,7 @@
                     <span role="alert" id="invoice-error"></span>
                     <button type="submit">Save and close</button>
                     <button type="submit" id="review-invoice">Review and send</button>
+                    <button th:if="${quote}" type="submit" id="simulate-send" hidden></button>
                 </footer>
             </form>
             <form th:replace="~{invoice-review :: review}"></form>
@@ -131,7 +161,7 @@
                 <p><label><input type="checkbox" name="taxable" checked /> Taxable</label></p>
                 <fieldset>
                     <legend>Save product</legend>
-                    <label><input type="radio" name="scope" value="invoice" checked /> Just for this invoice</label><br />
+                    <label><input type="radio" name="scope" value="invoice" checked /> <span th:text="${quote ? 'Just for this estimate' : 'Just for this invoice'}"></span></label><br />
                     <label><input type="radio" name="scope" value="catalog" /> Add permanently</label>
                 </fieldset>
                 <footer>

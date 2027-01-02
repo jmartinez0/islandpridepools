@@ -3,10 +3,10 @@ package com.islandpridepools.invoice;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
-final class SalesTax {
-	static final BigDecimal BASE_RATE = new BigDecimal("0.08625");
-	static final BigDecimal SUFFOLK_RATE = new BigDecimal("0.08750");
-	static final LocalDate SUFFOLK_INCREASE = LocalDate.of(2025, 3, 1);
+public final class SalesTax {
+	public static final BigDecimal BASE_RATE = new BigDecimal("0.08625");
+	public static final BigDecimal SUFFOLK_RATE = new BigDecimal("0.08750");
+	public static final LocalDate SUFFOLK_INCREASE = LocalDate.of(2025, 3, 1);
 
 	private SalesTax() {}
 
@@ -42,7 +42,7 @@ final class SalesTax {
 		};
 	}
 
-	static BigDecimal rate(String county, LocalDate date) {
+	public static BigDecimal rate(String county, LocalDate date) {
 		return "SUFFOLK".equals(county) && !date.isBefore(SUFFOLK_INCREASE) ? SUFFOLK_RATE : BASE_RATE;
 	}
 }

@@ -95,7 +95,7 @@
         if (!form.reportValidity() || !validDates(form)) return;
         const recipient = email.value.trim();
         if (send && !confirm(`Simulate sending this statement to ${recipient}? No email will be sent.`)) return;
-        const body = JSON.stringify({...parameters(), send, email: recipient, originCustomer});
+        const body = JSON.stringify({...parameters(), send, email: recipient, originCustomer, updatedAt: form.dataset.updatedAt});
         error.textContent = '';
         fields.disabled = true;
         const buttons = document.querySelectorAll('#statement > footer button[type="submit"], #delete-statement button');

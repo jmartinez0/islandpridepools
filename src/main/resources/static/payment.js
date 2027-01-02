@@ -202,6 +202,7 @@ async function save(event) {
         reference: document.querySelector('#reference').value,
         memo: document.querySelector('#memo').value,
         allocations: rows.filter(row => row.amount).map(row => ({invoiceId: Number(row.id), amount: Number(decimal(row.amount))})),
+        updatedAt: form.dataset.updatedAt,
         confirmed: false
     };
     fields.disabled = true;

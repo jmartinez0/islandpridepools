@@ -153,14 +153,54 @@ class StatementTests {
 		assertEquals(125, amountDue(id));
 		var original = List.of(new Item(first, null, START));
 		assertEquals(original, items(id));
-		save(url, draft(customer, "BALANCE_FORWARD", START, false)).andExpect(status().isOk())
+		save(url, edit(version(id), draft(customer, "BALANCE_FORWARD", START, false))).andExpect(status().isOk())
 				.andExpect(jsonPath("$.id").value(id));
 		assertEquals(original, items(id));
 		assertEquals(125, amountDue(id));
-		save(url, draft(customer, "BALANCE_FORWARD", START.minusDays(1), false)).andExpect(status().isOk())
+		save(url, edit(version(id), draft(customer, "BALANCE_FORWARD", START.minusDays(1), false))).andExpect(status().isOk())
 				.andExpect(jsonPath("$.id").value(id));
 		assertEquals(List.of(new Item(first, null, START), new Item(second, null, END)), items(id));
 		assertEquals(175, amountDue(id));
+	}
+
+	@Test
+	void bothSavePathsInvalidateOldEditsAndDeletes() throws Exception {
+		int customer = customer("StatementTestStale");
+		int first = invoice(customer, START, END, 100);
+		int id = create(customer, "BALANCE_FORWARD");
+		String url = "/statements/" + id;
+		String original = version(id);
+		mvc.perform(get(url)).andExpect(status().isOk())
+				.andExpect(content().string(containsString("data-updated-at=\"" + original + "\"")))
+				.andExpect(content().string(containsString("name=\"updatedAt\" value=\"" + original + "\"")));
+		String unchanged = draft(customer, "BALANCE_FORWARD", START, false);
+		String changed = draft(customer, "BALANCE_FORWARD", START.minusDays(1), false);
+		int second = invoice(customer, END, END, 50);
+		save(url, edit(original, unchanged)).andExpect(status().isOk());
+		String next = version(id);
+		for (String rejected : List.of(changed, edit(original, changed))) {
+			save(url, rejected).andExpect(status().isPreconditionFailed()).andExpect(jsonPath("$.error").isNotEmpty());
+		}
+		assertEquals(List.of(new Item(first, null, START)), items(id));
+		save(url, edit(next, changed)).andExpect(status().isOk());
+		String latest = version(id);
+		save(url, edit(next, changed)).andExpect(status().isPreconditionFailed());
+		mvc.perform(post(url + "/delete")).andExpect(status().isPreconditionFailed());
+		mvc.perform(post(url + "/delete").param("updatedAt", next)).andExpect(status().isPreconditionFailed());
+		assertEquals(latest, version(id));
+		assertEquals(150, amountDue(id));
+		assertEquals(List.of(new Item(first, null, START), new Item(second, null, END)), items(id));
+	}
+
+	@Test
+	void rejectsOversizedOpeningEvenWhenClosingBalanceFits() throws Exception {
+		int customer = customer("StatementOverflow");
+		int first = invoice(customer, START.minusDays(1), START, 6_000_000_000L);
+		invoice(customer, START.minusDays(1), START, 6_000_000_000L);
+		payment(customer, first, START, 3_000_000_000L);
+		save("/statements", draft(customer, "BALANCE_FORWARD", START, false))
+				.andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value(containsString("Balance forward")));
+		assertEquals(0, count(customer));
 	}
 
 	@Test
@@ -178,11 +218,11 @@ class StatementTests {
 		int customer = customer("StatementTestCameron");
 		invoice(customer, START, END, 100);
 		int id = create(customer, "BALANCE_FORWARD");
-		save("/statements/" + id, draft(customer, "BALANCE_FORWARD", START, true)).andExpect(status().isOk());
+		save("/statements/" + id, edit(version(id), draft(customer, "BALANCE_FORWARD", START, true))).andExpect(status().isOk());
 		assertEquals(1, jdbc.sql("SELECT count(*) FROM statements WHERE id = ? AND delivered_at IS NULL AND delivery_method IS NULL")
 				.param(id).query(Integer.class).single());
 		assertEquals(1, items(id).size());
-		mvc.perform(post("/statements/{id}/delete", id)).andExpect(status().is3xxRedirection());
+		mvc.perform(post("/statements/{id}/delete", id).param("updatedAt", version(id))).andExpect(status().is3xxRedirection());
 		assertEquals(0, count(customer));
 		assertEquals(List.of(), items(id));
 	}
@@ -204,14 +244,14 @@ class StatementTests {
 		return jdbc.sql("INSERT INTO customers(first_name) VALUES (?) RETURNING id").param(name).query(Integer.class).single();
 	}
 
-	private int invoice(int customer, LocalDate date, LocalDate due, int amount) {
+	private int invoice(int customer, LocalDate date, LocalDate due, long amount) {
 		return jdbc.sql("""
 				INSERT INTO invoices(customer_id, customer_name, invoice_date, due_date, subtotal, tax_rate, tax_amount)
 				SELECT id, first_name, ?, ?, ?, 0.08625, 0 FROM customers WHERE id = ? RETURNING id
 				""").params(date, due, amount, customer).query(Integer.class).single();
 	}
 
-	private int payment(int customer, int invoice, LocalDate date, int amount) {
+	private int payment(int customer, int invoice, LocalDate date, long amount) {
 		int id = jdbc.sql("INSERT INTO payments(customer_id, amount, method, payment_date) VALUES (?, ?, 'CASH', ?) RETURNING id")
 				.params(customer, amount, date).query(Integer.class).single();
 		jdbc.sql("INSERT INTO payment_allocations(payment_id, invoice_id, amount) VALUES (?, ?, ?)")
@@ -224,6 +264,15 @@ class StatementTests {
 				{"customerId":%d,"statementDate":"%s","type":"%s","startDate":%s,"endDate":"%s",
 				 "send":%s,"email":"statement@example.com","originCustomer":null}
 				""".formatted(customer, DATE, type, start == null ? "null" : "\"" + start + "\"", END, send);
+	}
+
+	private String version(int id) {
+		return jdbc.sql("SELECT extract(epoch FROM updated_at)::text FROM statements WHERE id = ?")
+				.param(id).query(String.class).single();
+	}
+
+	private String edit(String version, String draft) {
+		return "{\"updatedAt\":\"" + version + "\"," + draft.substring(1);
 	}
 
 	private ResultActions save(String url, String draft) throws Exception {

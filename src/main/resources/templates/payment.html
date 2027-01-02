@@ -18,11 +18,12 @@
                 <h1 th:text="${title}" th:class="${locked ? 'voided' : null}"></h1>
                 <strong th:if="${locked}">Void</strong>
                 <form th:if="${payment != null and !locked}" id="void-payment" method="post" th:action="@{/payments/{id}/void(id=${payment.id})}">
+                    <input type="hidden" name="updatedAt" th:value="${payment.updatedAt}" />
                     <button type="submit">Void payment</button>
                 </form>
             </header>
             <form id="payment" method="post" autocomplete="off" th:action="${payment == null ? '/payments' : '/payments/' + payment.id}"
-                  th:data-id="${payment?.id}" th:data-original="${payment?.customerId}" th:data-selected="${selectedInvoice}">
+                  th:data-id="${payment?.id}" th:data-updated-at="${payment?.updatedAt}" th:data-original="${payment?.customerId}" th:data-selected="${selectedInvoice}">
                 <fieldset th:disabled="${locked}">
                     <section class="invoice-fields" aria-label="Payment information">
                         <div>

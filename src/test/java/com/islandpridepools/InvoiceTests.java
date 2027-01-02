@@ -6,9 +6,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 
@@ -28,6 +30,15 @@ import org.springframework.transaction.annotation.Transactional;
 class InvoiceTests {
 	@Autowired MockMvc mvc;
 	@Autowired JdbcClient jdbc;
+
+	private String version(int id) {
+		return jdbc.sql("SELECT updated_at FROM invoices WHERE id = ?").param(id)
+				.query(OffsetDateTime.class).single().toInstant().toString();
+	}
+
+	private String edit(int id, String draft) {
+		return "{\"updatedAt\":\"" + version(id) + "\"," + draft.stripLeading().substring(1);
+	}
 
 	@Test
 	void directory() throws Exception {
@@ -96,6 +107,11 @@ class InvoiceTests {
 				.andExpect(content().string(containsString("Special")))
 				.andExpect(content().string(containsString(">Internal</textarea>")));
 		jdbc.sql("UPDATE customers SET taxable = false WHERE id = ?").param(customer).update();
+		mvc.perform(get("/invoices/{id}", id)).andExpect(content().string(containsString("data-taxable=\"true\" data-county=\"SUFFOLK\"")));
+		mvc.perform(post("/invoices/{id}", id).contentType(MediaType.APPLICATION_JSON).content(edit(id, draft.replace("Internal", "Updated"))))
+				.andExpect(status().isOk());
+		assertEquals("1.31|21.33|Updated", jdbc.sql("SELECT concat_ws('|', tax_amount, total, notes) FROM invoices WHERE id = ?")
+				.param(id).query(String.class).single());
 		mvc.perform(post("/invoices").contentType(MediaType.APPLICATION_JSON).content(draft)).andExpect(status().isOk());
 		assertEquals(1, jdbc.sql("SELECT count(*) FROM invoices WHERE customer_id = ? AND tax_amount = 0 AND tax_rate = 0.0875")
 				.param(customer).query(Integer.class).single());
@@ -111,8 +127,16 @@ class InvoiceTests {
 				{"customerId":%d,"invoiceDate":"2026-01-01","dueDate":"2026-02-01",
 				 "lines":[{"name":"Custom","quantity":2,"price":25,"taxable":false}]}
 				""";
+		String original = version(id);
+		String stale = edit(id, draft.formatted(first));
 		mvc.perform(post(url).contentType(MediaType.APPLICATION_JSON).content(draft.formatted(second)))
+				.andExpect(status().isConflict()).andExpect(jsonPath("$.error").isNotEmpty());
+		mvc.perform(get(url)).andExpect(content().string(containsString("data-updated-at=\"" + original + "\"")));
+		mvc.perform(post(url).contentType(MediaType.APPLICATION_JSON).content(edit(id, draft.formatted(second))))
 				.andExpect(status().isOk());
+		mvc.perform(post(url).contentType(MediaType.APPLICATION_JSON).content(stale))
+				.andExpect(status().isConflict()).andExpect(jsonPath("$.error").isNotEmpty());
+		mvc.perform(post(url + "/void").param("updatedAt", original)).andExpect(status().isConflict());
 		mvc.perform(get(url)).andExpect(content().string(containsString("value=\"Second\"")))
 				.andExpect(content().string(containsString("data-id=\"custom\"")))
 				.andExpect(content().string(not(containsString("readonly"))));
@@ -120,28 +144,36 @@ class InvoiceTests {
 				.param(second).query(Integer.class).single();
 		jdbc.sql("INSERT INTO payment_allocations(payment_id, invoice_id, amount) VALUES (?, ?, 12.34)").params(payment, id).update();
 		mvc.perform(get(url)).andExpect(content().string(containsString("readonly")))
-				.andExpect(content().string(containsString("href=\"/payments/" + payment + "\"")))
+				.andExpect(content().string(containsString("href=\"/payments/" + payment + "?invoice=" + id + "\"")))
 				.andExpect(content().string(containsString("Payment on 01/12/2026")))
 				.andExpect(content().string(containsString("-$12.34")))
 				.andExpect(content().string(containsString("$37.66")));
-		mvc.perform(post(url).contentType(MediaType.APPLICATION_JSON).content(draft.formatted(second).replace(":25", ":5")))
+		mvc.perform(post(url).contentType(MediaType.APPLICATION_JSON).content(edit(id, draft.formatted(second).replace("\"price\":25", "\"price\":5"))))
 				.andExpect(status().isBadRequest());
-		mvc.perform(post(url).contentType(MediaType.APPLICATION_JSON).content(draft.formatted(second).replace(":25", ":20")))
-				.andExpect(status().isConflict()).andExpect(content().string(containsString("$27.66")));
+		String change = edit(id, draft.formatted(second).replace("\"price\":25", "\"price\":20"));
+		mvc.perform(post(url).contentType(MediaType.APPLICATION_JSON).content(change))
+				.andExpect(status().isConflict()).andExpect(jsonPath("$.warning").value(containsString("$27.66")));
+		mvc.perform(post(url).contentType(MediaType.APPLICATION_JSON).content(edit(id, draft.formatted(second))))
+				.andExpect(status().isOk());
+		mvc.perform(post(url).contentType(MediaType.APPLICATION_JSON).content("{\"confirmed\":true," + change.substring(1)))
+				.andExpect(status().isConflict()).andExpect(jsonPath("$.error").isNotEmpty())
+				.andExpect(jsonPath("$.warning").doesNotExist());
 		mvc.perform(get("/invoices").param("date", "all").param("status", "partial"))
 				.andExpect(content().string(containsString("Partially paid, $37.66 due")));
-		mvc.perform(post(url + "/void")).andExpect(status().isConflict());
-		mvc.perform(post("/payments/{id}/void", payment)).andExpect(status().is3xxRedirection());
+		mvc.perform(post(url + "/void").param("updatedAt", version(id))).andExpect(status().isConflict());
+		String paymentVersion = jdbc.sql("SELECT extract(epoch FROM updated_at)::text FROM payments WHERE id = ?")
+				.param(payment).query(String.class).single();
+		mvc.perform(post("/payments/{id}/void", payment).param("updatedAt", paymentVersion)).andExpect(status().is3xxRedirection());
 		mvc.perform(get("/invoices").param("date", "all").param("status", "partial"))
 				.andExpect(content().string(containsString("No matching invoices.")));
 		mvc.perform(get(url)).andExpect(content().string(not(containsString("readonly"))));
 		jdbc.sql("UPDATE invoices SET delivered_at = now(), delivery_method = 'PAPER' WHERE id = ?").param(id).update();
 		mvc.perform(get(url)).andExpect(content().string(containsString("readonly")));
-		mvc.perform(post(url).contentType(MediaType.APPLICATION_JSON).content(draft.formatted(second)))
+		mvc.perform(post(url).contentType(MediaType.APPLICATION_JSON).content(edit(id, draft.formatted(second))))
 				.andExpect(status().isOk());
 		assertEquals(1, jdbc.sql("SELECT count(*) FROM invoice_items WHERE invoice_id = ? AND line_total = 50")
 				.param(id).query(Integer.class).single());
-		mvc.perform(post(url).contentType(MediaType.APPLICATION_JSON).content(draft.formatted(first)))
+		mvc.perform(post(url).contentType(MediaType.APPLICATION_JSON).content(edit(id, draft.formatted(first))))
 				.andExpect(status().isBadRequest());
 	}
 
@@ -169,7 +201,7 @@ class InvoiceTests {
 				.andExpect(content().string(not(containsString("Private"))))
 				.andExpect(content().string(not(containsString("readonly"))));
 		assertEquals(1, jdbc.sql("SELECT count(*) FROM invoices WHERE customer_id = ?").param(customer).query(Integer.class).single());
-		mvc.perform(post(url + "/void")).andExpect(status().is3xxRedirection());
+		mvc.perform(post(url + "/void").param("updatedAt", version(id))).andExpect(status().is3xxRedirection());
 		mvc.perform(get("/invoices")).andExpect(content().string(containsString("class=\"voided\"")));
 		mvc.perform(get("/invoices").param("status", "open")).andExpect(content().string(not(containsString("href=\"" + url + "\""))));
 		mvc.perform(get(url)).andExpect(content().string(containsString("Duplicate invoice")))
@@ -178,7 +210,7 @@ class InvoiceTests {
 				{"customerId":%d,"invoiceDate":"2026-01-01","dueDate":"2026-02-01",
 				 "lines":[{"name":"Changed","quantity":1,"price":10,"taxable":false}]}
 				""".formatted(customer);
-		mvc.perform(post(url).contentType(MediaType.APPLICATION_JSON).content(draft)).andExpect(status().isBadRequest());
+		mvc.perform(post(url).contentType(MediaType.APPLICATION_JSON).content(edit(id, draft))).andExpect(status().isBadRequest());
 	}
 
 	private int invoice(int customer, String name, LocalDate date, LocalDate due) {

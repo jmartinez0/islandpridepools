@@ -91,7 +91,13 @@
                     updateRequirements();
                     if (form.dataset.inline === 'true') {
                         form.addEventListener('submit', event => event.preventDefault());
-                    } else if (form.dataset.draft === 'true') {
+                        return;
+                    }
+                    editor.addEventListener('close', () => {
+                        form.reset();
+                        updateRequirements();
+                    });
+                    if (form.dataset.draft === 'true') {
                         editor.showModal();
                         const warning = form.dataset.warning;
                         if (!warning) {

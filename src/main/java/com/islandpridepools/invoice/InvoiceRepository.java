@@ -2,6 +2,7 @@ package com.islandpridepools.invoice;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
@@ -60,9 +61,14 @@ class InvoiceRepository {
 	}
 
 	record Detail(int id, LocalDate invoiceDate, LocalDate dueDate, String notes, String county, boolean delivered,
-			BigDecimal total, BigDecimal applied, boolean voided) {
+			BigDecimal total, BigDecimal applied, boolean voided, Integer estimateId, BigDecimal taxRate, OffsetDateTime updatedAt) {
+		void requireCurrent(String expected) {
+			if (!updatedAt.toInstant().toString().equals(expected)) {
+				throw new ResponseStatusException(HttpStatus.CONFLICT, "The invoice has changed. Reload it before continuing.");
+			}
+		}
 		public boolean isCustomerLocked() {
-			return voided || delivered || applied.signum() > 0;
+			return estimateId != null || voided || delivered || applied.signum() > 0;
 		}
 
 		public BigDecimal getBalance() {
@@ -89,18 +95,19 @@ class InvoiceRepository {
 		if (lock) jdbc.sql("SELECT id FROM invoices WHERE id = ? FOR UPDATE").param(id).query(Integer.class).optional();
 		return jdbc.sql("""
 				SELECT id, invoice_date, due_date, notes, county, delivered_at IS NOT NULL AS delivered,
-				       total, %s AS applied, voided_at IS NOT NULL AS voided FROM invoices i WHERE id = :id
+				       total, %s AS applied, voided_at IS NOT NULL AS voided, estimate_id, tax_rate, updated_at FROM invoices i WHERE id = :id
 				""".formatted(APPLIED)).param("id", id).query(Detail.class).optional()
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Invoice not found."));
 	}
 
 	@Transactional
-	public void voidInvoice(int id) {
+	public void voidInvoice(int id, String updatedAt) {
 		var invoice = detail(id, true);
+		invoice.requireCurrent(updatedAt);
 		if (invoice.voided() || invoice.applied().signum() > 0) {
 			throw new ResponseStatusException(HttpStatus.CONFLICT, "Invoice cannot be voided.");
 		}
-		jdbc.sql("UPDATE invoices SET voided_at = current_timestamp, updated_at = current_timestamp WHERE id = ?")
+		jdbc.sql("UPDATE invoices SET voided_at = current_timestamp, updated_at = greatest(clock_timestamp(), updated_at + interval '1 microsecond') WHERE id = ?")
 				.param(id).update();
 	}
 
@@ -108,7 +115,8 @@ class InvoiceRepository {
 		return jdbc.sql("""
 				SELECT c.id, i.customer_name AS name, c.company, i.customer_address AS address,
 				       i.customer_city AS city, i.customer_state AS state, i.customer_zip AS zip,
-				       c.phone, c.email, c.delivery_preference, c.taxable
+				       c.phone, c.email, c.delivery_preference, c.taxable OR EXISTS (
+				           SELECT 1 FROM invoice_items WHERE invoice_id = i.id AND taxable) AS taxable
 				FROM invoices i JOIN customers c ON c.id = i.customer_id WHERE i.id = :id
 				""").param("id", id).query(InvoiceOptions.Customer.class).single();
 	}

@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import com.islandpridepools.estimate.EstimateDirectory;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -82,12 +83,13 @@ class CustomerRepository {
 	}
 
 	record Transaction(int id, String type, LocalDate transactionDate, LocalDate dueDate,
-			BigDecimal amount, BigDecimal balance, boolean voided) {
+			BigDecimal amount, BigDecimal balance, boolean voided, String estimateStatus) {
 		public boolean isPartial() {
 			return !voided && balance.signum() > 0 && balance.compareTo(amount) < 0;
 		}
 
 		public String status(LocalDate today) {
+			if (estimateStatus != null) return estimateStatus;
 			if (voided) return "Void";
 			if (type.equals("Payment")) return "Closed";
 			if (amount.signum() == 0) return "No balance due";
@@ -101,17 +103,20 @@ class CustomerRepository {
 	record Account(List<Transaction> rows, LocalDate today, BigDecimal balance, BigDecimal overdue) {}
 
 	Account account(int id) {
+		LocalDate today = LocalDate.now(NEW_YORK);
 		String sql = """
 				SELECT id, 'Invoice' AS type, invoice_date AS transaction_date, due_date, total AS amount,
-				       %s AS balance, voided_at IS NOT NULL AS voided
+				       %s AS balance, voided_at IS NOT NULL AS voided, NULL AS estimate_status
 				FROM invoices i WHERE customer_id = :id
 				UNION ALL
-				SELECT id, 'Payment', payment_date, NULL, amount, 0, voided_at IS NOT NULL
+				SELECT id, 'Payment', payment_date, NULL, amount, 0, voided_at IS NOT NULL, NULL
 				FROM payments WHERE customer_id = :id
-				""".formatted(invoiceBalance());
+				UNION ALL
+				SELECT id, 'Estimate', estimate_date, NULL, total, 0, false, %s
+				FROM estimates e WHERE customer_id = :id
+				""".formatted(invoiceBalance(), EstimateDirectory.STATUS_SQL);
 		var rows = jdbc.sql(sql + " ORDER BY transaction_date DESC, id DESC, type")
-				.param("id", id).query(Transaction.class).list();
-		LocalDate today = LocalDate.now(NEW_YORK);
+				.param("id", id).param("today", today).query(Transaction.class).list();
 		BigDecimal balance = BigDecimal.ZERO, overdue = BigDecimal.ZERO;
 		for (var row : rows) {
 			if (row.voided() || !row.type().equals("Invoice")) continue;

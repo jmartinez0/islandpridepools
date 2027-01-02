@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 
+import com.islandpridepools.estimate.EstimateRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -21,13 +22,22 @@ class InvoiceCreation {
 
 	private final InvoiceRepository invoices;
 
-	InvoiceCreation(JdbcClient jdbc, InvoiceOptions options, InvoiceRepository invoices) {
+	private final EstimateRepository estimates;
+
+	InvoiceCreation(JdbcClient jdbc, InvoiceOptions options, InvoiceRepository invoices, EstimateRepository estimates) {
+		this.estimates = estimates;
 		this.invoices = invoices;
 		this.options = options;
 		this.jdbc = jdbc;
 	}
 
-	record Draft(Integer customerId, LocalDate invoiceDate, LocalDate dueDate, String notes, List<Line> lines, Boolean confirmed) {}
+	record Draft(Integer customerId, LocalDate invoiceDate, LocalDate dueDate, String notes, List<Line> lines, Boolean confirmed, Integer estimateId, String estimateUpdatedAt, String updatedAt) {}
+
+	static class BalanceWarning extends ResponseStatusException {
+		BalanceWarning(String message) {
+			super(HttpStatus.CONFLICT, message);
+		}
+	}
 	record Line(Integer productId, String name, String description, LocalDate serviceDate,
 			BigDecimal quantity, BigDecimal price, boolean taxable) {}
 
@@ -39,19 +49,34 @@ class InvoiceCreation {
 		if (draft.lines() == null || draft.lines().isEmpty()) throw invalid("Add at least one invoice item.");
 
 		var existing = invoiceId == null ? null : invoices.detail(invoiceId, true);
+		if (existing != null) existing.requireCurrent(draft.updatedAt());
 		if (existing != null && existing.voided()) throw invalid("A voided invoice cannot be edited.");
+		if (existing != null && draft.estimateId() != null) throw invalid("Only new invoices can convert an estimate.");
+		var quote = draft.estimateId() == null ? null : estimates.convertible(draft.estimateId(), true);
+		if (quote != null && !quote.updatedAt().toInstant().toString().equals(draft.estimateUpdatedAt())) {
+			throw new ResponseStatusException(HttpStatus.CONFLICT, "The estimate has changed. Reopen it and restart conversion.");
+		}
+		if (quote != null && quote.customerId() != draft.customerId()) throw invalid("Use the estimate customer.");
 		var original = existing == null ? null : invoices.customer(invoiceId);
+		if (quote != null) original = estimates.customer(quote.id());
 		boolean sameCustomer = original != null && original.id() == draft.customerId();
 		if (!sameCustomer && existing != null && existing.isCustomerLocked()) {
 			throw invalid("The customer cannot be changed after delivery or payment.");
 		}
 		var customer = sameCustomer ? original : options.customer(draft.customerId())
 				.orElseThrow(() -> invalid("Select an active customer."));
-		String county = sameCustomer ? existing.county() : customer.getCounty();
+		String county = quote != null ? quote.county() : sameCustomer ? existing.county() : customer.getCounty();
 		BigDecimal rate = SalesTax.rate(county, draft.invoiceDate());
+		if (quote != null) rate = quote.taxRate();
+		if (existing != null && existing.estimateId() != null) rate = existing.taxRate();
 		BigDecimal subtotal = BigDecimal.ZERO;
 		BigDecimal taxableSubtotal = BigDecimal.ZERO;
 		var products = new HashMap<Integer, String>();
+		if (quote != null) {
+			for (var item : estimates.items(quote.id())) {
+				if (item.productId() != null) products.put(item.productId(), item.name());
+			}
+		}
 		if (existing != null) {
 			for (var item : invoices.items(invoiceId)) {
 				if (item.productId() != null) products.put(item.productId(), item.name());
@@ -97,7 +122,7 @@ class InvoiceCreation {
 				throw invalid(message + "Adjust the payments before reducing the invoice total to $" + total + ".");
 			}
 			if (total.compareTo(existing.total()) != 0 && !Boolean.TRUE.equals(draft.confirmed())) {
-				throw new ResponseStatusException(HttpStatus.CONFLICT, message + "Changing the total from $" + existing.total()
+				throw new BalanceWarning(message + "Changing the total from $" + existing.total()
 						+ " to $" + total + " will change the balance due from $" + existing.getBalance() + " to $"
 						+ total.subtract(existing.applied()) + ". Payments will not change. Continue?");
 			}
@@ -105,18 +130,18 @@ class InvoiceCreation {
 
 		String sql = existing == null ? """
 				INSERT INTO invoices (customer_id, customer_name, customer_address, customer_city,
-				    customer_state, customer_zip, county, invoice_date, due_date, subtotal, tax_rate, tax_amount, notes)
+				    customer_state, customer_zip, county, invoice_date, due_date, subtotal, tax_rate, tax_amount, notes, estimate_id)
 				VALUES (:customerId, :name, :address, :city, :state, :zip, :county, :invoiceDate, :dueDate,
-				    :subtotal, :rate, :tax, :notes)
+				    :subtotal, :rate, :tax, :notes, :estimateId)
 				RETURNING id
 				""" : """
 				UPDATE invoices SET customer_id = :customerId, customer_name = :name, customer_address = :address,
 				    customer_city = :city, customer_state = :state, customer_zip = :zip, county = :county,
 				    invoice_date = :invoiceDate, due_date = :dueDate, subtotal = :subtotal, tax_rate = :rate,
-				    tax_amount = :tax, notes = :notes, updated_at = current_timestamp
+				    tax_amount = :tax, notes = :notes, updated_at = greatest(clock_timestamp(), updated_at + interval '1 microsecond')
 				WHERE id = :id RETURNING id
 				""";
-		int id = jdbc.sql(sql).param("id", invoiceId).param("customerId", draft.customerId()).param("name", customer.name())
+		int id = jdbc.sql(sql).param("estimateId", draft.estimateId()).param("id", invoiceId).param("customerId", draft.customerId()).param("name", customer.name())
 				.param("address", customer.address()).param("city", customer.city())
 				.param("state", customer.state()).param("zip", customer.zip()).param("county", county)
 				.param("invoiceDate", draft.invoiceDate()).param("dueDate", draft.dueDate())

@@ -19,10 +19,11 @@
                 <h1 th:text="${title}"></h1>
                 <strong th:if="${locked}">Delivered</strong>
                 <form th:if="${id != null and !locked}" id="delete-statement" method="post" th:action="@{/statements/{id}/delete(id=${id})}">
+                    <input type="hidden" name="updatedAt" th:value="${snapshot.updatedAt}" />
                     <button type="submit">Delete</button>
                 </form>
             </header>
-            <form id="statement" method="post" autocomplete="off" novalidate th:data-id="${id}"
+            <form id="statement" method="post" autocomplete="off" novalidate th:data-updated-at="${snapshot?.updatedAt}" th:data-id="${id}"
                   th:action="${id == null ? '/statements' : '/statements/' + id}">
                 <fieldset th:disabled="${locked}" aria-label="Statement details">
                     <label>Customer<br />
